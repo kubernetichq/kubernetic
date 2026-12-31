@@ -170,7 +170,8 @@ export function ResourceTable({
   const slim = useMemo(() => {
     if (needsObjects || wholeType === typeId) return false
     if (!slimWhere(where, query) || !slimWhere(filterWhere, query) || (groupBy && !slimPath(groupBy, query)) || order?.some((s) => !slimPath(s.path, query))) return false
-    const known = columns ?? [...(view?.spec.columns ?? view?.spec.extraColumns ?? []), ...(!view?.spec.columns && type?.printerColumns?.length ? typeColumns(undefined, type, { showCluster: true }) : [])]
+    // With the view's, as they are shown: an extra column of its takes the place of the type's own of that header.
+    const known = columns ?? (type?.printerColumns?.length ? typeColumns(view, type, { showCluster: true }) : (view?.spec.columns ?? view?.spec.extraColumns ?? []))
     return known.every((c) => slimColumn(c, query))
   }, [needsObjects, wholeType, typeId, where, filterWhere, groupBy, order, columns, view, type, query])
   const listQuery = useMemo(() => slimQuery(query, slim), [query, slim])

@@ -1165,6 +1165,21 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (the LoadBalancer Services of the clusters with MetalLB) are a query's
   `servedWith`, a type those clusters serve (`onlyServing` in
   `lib/requires.ts`), so a cloud's never count among them.
+- What controls the objects of a list, where only their `ownerReferences` say
+  it (Trivy's reports of a workload), is a query's `ownedBy` (`lib/owned.ts`):
+  the owner's `uid`, `through` the type between them (a Deployment's current
+  ReplicaSet). It reads metadata alone, so a list of reports never loads their
+  findings; a tool's names and labels are hashed where they are long, so don't
+  match by those.
+- A View's tab that is another tool's (a workload's Security, from Trivy
+  Operator) says what it `requires`, as a Page does: it is there only where the
+  object's cluster serves it. Tabs on Kubernetes' own types stay in the seed's
+  `views.yaml`.
+- A `detail` widget's `rows` take a `where` and an `order`, as a table's do (a
+  report's vulnerabilities: those with a fix, the critical first).
+- **Reports that hold every finding are listed by their printed counts**, and
+  read whole one at a time, once opened: their tables are `rowClick: details`,
+  never `select`, `hideWhenEmpty` or `hideWhenForbidden`, which list them whole.
 - A table that means something only with rows in it says `hideWhenEmpty`; one
   whose emptiness is news says what it means (`emptyText`: a backup that
   copied no volume's files).

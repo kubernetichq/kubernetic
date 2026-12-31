@@ -31,6 +31,8 @@ export const PageViewCertificates: Story = { render: () => <PageViewPage />, par
 /** External Secrets across the fleet: select an ExternalSecret to see its keys and why it fails; stores, ClusterExternalSecrets and PushSecrets below. */
 export const PageViewExternalSecrets: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/external-secrets" } }
 /** What Karpenter launches on prod-us: a node that never joined, one that drifted, and a pool whose class finds no image. */
+/** Trivy: the worst vulnerability reports first, the images with a secret in them, how workloads are set up, and the benchmarks. */
+export const PageViewTrivy: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/trivy" } }
 /** Constraints of every kind in one table, on the edge and on staging, and a template there that doesn't compile. */
 export const PageViewGatekeeper: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/gatekeeper" } }
 export const PageViewTekton: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/tekton" } }
@@ -107,6 +109,8 @@ const DETAIL = "/r/:cluster/:group/:version/:resource/:namespace/:name"
  * pods included.
  */
 export const MetricsDeployment: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web?tab=view:metrics" } }
+/** What Trivy Operator reports of a Deployment (its current ReplicaSet's reports), where its cluster runs it. */
+export const SecurityDeployment: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/apps/v1/deployments/payments/payments-worker?tab=view:security" } }
 /** A pod's, by container, against the pod's requests and limits. */
 export const MetricsPod: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/core/v1/pods/storefront/storefront-web-cbhp24b998-88dhj?tab=view:metrics" } }
 /** A Velero schedule's: how long since its last good backup, how they ended, took and weighed, what they held, and the snapshots they took. */

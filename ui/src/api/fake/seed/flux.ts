@@ -7,6 +7,7 @@
 import { parseApiVersion } from "@/lib/k8s"
 import { TEKTON_NS } from "./tekton"
 import { isAnalysisTemplate, ROLLOUTS_NS } from "./rollouts"
+import { TRIVY_NS } from "./trivy"
 import { GATEKEEPER_NS, isConstraint, isConstraintTemplate } from "./gatekeeper"
 import { isCollector, OTEL_NS, OTEL_OPERATOR_NS } from "./opentelemetry"
 import type { K8sObject } from "../../types"
@@ -401,6 +402,7 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
   const eso = namespace("external-secrets")
   const kyverno = namespace("kyverno")
   const gatekeeper = namespace(GATEKEEPER_NS)
+  const trivy = namespace(TRIVY_NS)
   const rollouts = namespace(ROLLOUTS_NS)
   const tekton = namespace(TEKTON_NS)
   const otel = namespace(OTEL_OPERATOR_NS)
@@ -422,6 +424,8 @@ export function fluxObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]): K
           ...(kyverno ? [kyverno, ...appliedIn(objs, "kyverno"), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && ["kyverno.io", "wgpolicyk8s.io"].includes(o.spec.group)) || o.kind === "ClusterPolicy")] : []),
           // Gatekeeper, its templates and their constraints; the constraints' CRDs it makes itself.
           ...(gatekeeper ? [gatekeeper, ...appliedIn(objs, GATEKEEPER_NS), ...objs.filter((o) => (o.kind === "CustomResourceDefinition" && o.spec.group === "templates.gatekeeper.sh") || isConstraintTemplate(o) || isConstraint(o))] : []),
+          // Trivy Operator; its reports are its own.
+          ...(trivy ? [trivy, ...appliedIn(objs, TRIVY_NS), ...objs.filter((o) => o.kind === "CustomResourceDefinition" && o.spec.group === "aquasecurity.github.io")] : []),
           // Tekton; the teams' Pipelines and Tasks are their apps'.
           ...(tekton ? [tekton, ...appliedIn(objs, TEKTON_NS), ...objs.filter((o) => o.kind === "CustomResourceDefinition" && o.spec.group === "tekton.dev")] : []),
           // Argo Rollouts, and the templates any team may use; the teams' Rollouts are their apps'.

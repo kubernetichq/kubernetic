@@ -1135,6 +1135,34 @@ export const KNATIVE_CRDS = [
   }),
 ]
 
+const TRIVY_GROUP = "aquasecurity.github.io"
+const trivyImage: PrinterColumn[] = [
+  { name: "Repository", type: "string", jsonPath: ".report.artifact.repository" },
+  { name: "Tag", type: "string", jsonPath: ".report.artifact.tag" },
+]
+const trivyScanner: PrinterColumn = { name: "Scanner", type: "string", jsonPath: ".report.scanner.name" }
+/** The counts, which it leaves to `-o wide`. */
+const trivyCounts = (...names: string[]): PrinterColumn[] => names.map((n) => ({ name: n, type: "integer", jsonPath: `.report.summary.${n.toLowerCase()}Count`, priority: 1 }))
+const trivyFound = trivyCounts("Critical", "High", "Medium", "Low")
+
+export const TRIVY_CRDS = [
+  crd(TRIVY_GROUP, "v1alpha1", "VulnerabilityReport", "vulnerabilityreports", "Namespaced", { shortNames: ["vuln", "vulns"], columns: [...trivyImage, trivyScanner, age, ...trivyFound, ...trivyCounts("Unknown")] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ClusterVulnerabilityReport", "clustervulnerabilityreports", "Cluster", { shortNames: ["clustervuln"], columns: [...trivyImage, trivyScanner, age, ...trivyFound, ...trivyCounts("Unknown")] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ExposedSecretReport", "exposedsecretreports", "Namespaced", { shortNames: ["exposedsecret", "exposedsecrets"], columns: [...trivyImage, trivyScanner, age, ...trivyFound] }),
+  crd(TRIVY_GROUP, "v1alpha1", "SbomReport", "sbomreports", "Namespaced", { shortNames: ["sbom", "sboms"], columns: [...trivyImage, trivyScanner, age, ...trivyCounts("Components", "Dependencies")] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ClusterSbomReport", "clustersbomreports", "Cluster", { shortNames: ["clustersbom"], columns: [...trivyImage, trivyScanner, age, ...trivyCounts("Components", "Dependencies")] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ConfigAuditReport", "configauditreports", "Namespaced", { shortNames: ["configaudit", "configaudits"], columns: [trivyScanner, age, ...trivyFound] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ClusterConfigAuditReport", "clusterconfigauditreports", "Cluster", { shortNames: ["clusterconfigaudit"], columns: [trivyScanner, age, ...trivyFound] }),
+  crd(TRIVY_GROUP, "v1alpha1", "RbacAssessmentReport", "rbacassessmentreports", "Namespaced", { shortNames: ["rbacassessment", "rbacassessments"], columns: [trivyScanner, age, ...trivyFound] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ClusterRbacAssessmentReport", "clusterrbacassessmentreports", "Cluster", { shortNames: ["clusterrbacassessmentreport"], columns: [trivyScanner, age, ...trivyFound] }),
+  crd(TRIVY_GROUP, "v1alpha1", "InfraAssessmentReport", "infraassessmentreports", "Namespaced", { shortNames: ["infraassessment", "infraassessments"], columns: [trivyScanner, age, ...trivyFound] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ClusterInfraAssessmentReport", "clusterinfraassessmentreports", "Cluster", { shortNames: ["clusterinfraassessment"], columns: [trivyScanner, age, ...trivyFound] }),
+  crd(TRIVY_GROUP, "v1alpha1", "ClusterComplianceReport", "clustercompliancereports", "Cluster", {
+    shortNames: ["compliance"],
+    columns: [age, { name: "Fail", type: "integer", jsonPath: ".status.summary.failCount", priority: 1 }, { name: "Pass", type: "integer", jsonPath: ".status.summary.passCount", priority: 1 }],
+  }),
+]
+
 /** Gatekeeper's own; each template then makes its constraint's (see `gatekeeper.ts`). */
 export const GATEKEEPER_CRDS = [crd("templates.gatekeeper.sh", "v1", "ConstraintTemplate", "constrainttemplates", "Cluster", { columns: [age] })]
 

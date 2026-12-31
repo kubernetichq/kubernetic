@@ -76,8 +76,8 @@ export const DEFAULT_LABELED_TYPES: TreeChildType[] = [
  * What a namespace's topology (`topology.contains`) leaves out of the types
  * listed there, which are all the namespaced ones the cluster serves: what
  * records rather than runs (Events, Endpoints the slices repeat, a
- * StatefulSet's ControllerRevisions, controllers' Leases, policy reports on
- * each object); metrics-server's; what OLM's catalogs offer; the portal's
+ * StatefulSet's ControllerRevisions, controllers' Leases, policy and Trivy
+ * reports on each object); metrics-server's; what OLM's catalogs offer; the portal's
  * own. Secrets are in, by their metadata alone.
  */
 export const NAMESPACE_SKIPPED: { group: string; resource?: string }[] = [
@@ -87,6 +87,8 @@ export const NAMESPACE_SKIPPED: { group: string; resource?: string }[] = [
   { group: "apps", resource: "controllerrevisions" },
   { group: "coordination.k8s.io", resource: "leases" },
   { group: "wgpolicyk8s.io" },
+  // Trivy Operator's reports, several for each container.
+  { group: "aquasecurity.github.io" },
   { group: "metrics.k8s.io" },
   // What Operator Lifecycle Manager's catalogs offer, each package again in every namespace.
   { group: "packages.operators.coreos.com" },

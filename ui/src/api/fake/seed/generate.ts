@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CAPI_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, OLM_CRDS, OPENSHIFT_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, STRIMZI_CRDS, TEKTON_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CAPI_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, OLM_CRDS, OPENSHIFT_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, STRIMZI_CRDS, TEKTON_CRDS, TRIVY_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -43,6 +43,7 @@ import { hasKeda, hasKedaHttp, kedaObjects } from "./keda"
 import { hasOtel, OTEL_CRDS, OTEL_NS, OTEL_OPERATOR_NS, otelObjects } from "./opentelemetry"
 import { gatekeeperObjects, GATEKEEPER_NS } from "./gatekeeper"
 import { kyvernoObjects } from "./kyverno"
+import { hasTrivy, TRIVY_NS, trivyObjects } from "./trivy"
 import { hasTekton, tektonObjects, TEKTON_NS } from "./tekton"
 import { hasRollouts, rolloutObjects, ROLLOUTS_NS } from "./rollouts"
 import { hasStrimzi, STREAMING_NS, STRIMZI_NS, strimziObjects } from "./strimzi"
@@ -133,6 +134,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (nsNames.has("external-secrets")) out.push(...structuredClone(ESO_CRDS))
   if (hasSecretsStore(c)) out.push(...structuredClone(SECRETS_STORE_CRDS))
   if (nsNames.has("kyverno")) out.push(...structuredClone(KYVERNO_CRDS))
+  if (hasTrivy(c)) out.push(...structuredClone(TRIVY_CRDS))
   if (nsNames.has(GATEKEEPER_NS)) out.push(...structuredClone(GATEKEEPER_CRDS))
   if (hasRollouts(c)) out.push(...structuredClone(ROLLOUTS_CRDS))
   if (hasTekton(c)) out.push(...structuredClone(TEKTON_CRDS))
@@ -379,6 +381,8 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...calicoObjects(c, ctx, out))
   out.push(...ciliumObjects(c, ctx, out))
   out.push(...istioObjects(c, ctx, out))
+  // After all that runs pods, each of which it scans.
+  out.push(...trivyObjects(c, ctx, out))
   return out
 }
 
@@ -698,7 +702,7 @@ function argoApplications(generated: Map<string, K8sObject[]>, unreachable: Read
   for (const c of FLEET) {
     const short = shortName(c.name)
     for (const ns of c.namespaces) {
-      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, STRIMZI_NS, STREAMING_NS, ...CAPI_NAMESPACES, KNATIVE_SERVING_NS, KNATIVE_EVENTING_NS, KOURIER_NS, KNATIVE_APPS_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name) || ns.name.startsWith("openshift-")) continue
+      if (["kube-system", "argocd", "cert-manager", "ingress-nginx", "flux-system", "cnpg-system", "postgres-operator", "external-secrets", "kyverno", GATEKEEPER_NS, TRIVY_NS, ROLLOUTS_NS, TEKTON_NS, OTEL_OPERATOR_NS, OTEL_NS, METALLB_NS, LONGHORN_NS, STRIMZI_NS, STREAMING_NS, ...CAPI_NAMESPACES, KNATIVE_SERVING_NS, KNATIVE_EVENTING_NS, KOURIER_NS, KNATIVE_APPS_NS, "crossplane-system", "keda", VELERO_NS].includes(ns.name) || ns.name.startsWith("openshift-")) continue
       if (ns.name === "kubernetic-system") add("kubernetic", c.name, ns.name, "platform/kubernetic")
       // Each team's composite resources, from its folder in the deploy repo.
       else if (ns.name.startsWith("infra-")) add(ns.name, c.name, ns.name, `infra/${ns.name.slice("infra-".length)}`)

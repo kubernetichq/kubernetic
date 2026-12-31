@@ -227,6 +227,13 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **A Service's Topology shows what sends it traffic**: the OpenShift Routes,
   Gateway API and Traefik routes and Knative triggers of its namespace that
   name it, beside what manages it.
+- **Trivy Operator.** A Trivy page shows the critical vulnerabilities in what
+  runs, the images with a secret left in them, how workloads and roles are set
+  up, and how each cluster does on its compliance benchmarks. Open a report for
+  its findings, the worst first, those a newer version fixes apart from those
+  with no fix yet.
+- **Security, on every workload.** Where Trivy Operator runs, a Deployment, a
+  pod and the like have a tab with their own reports.
 
 ### Changed
 

@@ -9,12 +9,13 @@ import { createsKind, formOf, isPrimaryOf, valuesFromObjects } from "@/lib/formV
 import { matchesWhere } from "@/lib/where"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { uncovered } from "@/lib/coverage"
+import { ownedOnly } from "@/lib/owned"
 import { onlyServing, parseTypeName, servedTypes, typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
 import { discoveryOptions, mergeLists, resultsKey, useAccess, useResource, useResourceList, useResourceLists, useWhoami } from "./hooks"
-import { DEFAULT_CLUSTER, HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Coverage, type Page, type Profile, type Form, type View, type Theme, type TypeRequirement } from "./idp"
+import { DEFAULT_CLUSTER, HUB_CLUSTER, IDP_GROUP, IDP_VERSION, typesCluster, type Cluster, type Coverage, type Owned, type Page, type Profile, type Form, type View, type Theme, type TypeRequirement } from "./idp"
 import { DISCOVERY_STALE_MS, queryKeys } from "./queryKeys"
 import { wholeRef, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type ResourceType } from "./types"
 
@@ -36,8 +37,8 @@ export function useClusters() {
   return { ...q, clusters: (q.data?.items ?? []) as ClusterObject<Cluster>[] }
 }
 
-/** A widget's list, which may ask only for what nothing covers (`Query.uncoveredBy`), or of the clusters that serve another type (`Query.servedWith`). */
-export type WidgetQuery = ListQuery & { uncoveredBy?: Coverage; servedWith?: TypeRequirement }
+/** A widget's list, which may ask only for what nothing covers (`Query.uncoveredBy`), of the clusters that serve another type (`Query.servedWith`), or for what one object owns (`Query.ownedBy`). */
+export type WidgetQuery = ListQuery & { uncoveredBy?: Coverage; servedWith?: TypeRequirement; ownedBy?: Owned }
 
 /**
  * `useResourceList`, or for a query of every type of a group (`resource: "*"`,
@@ -99,15 +100,17 @@ const NOTHING: ListResult = { items: [], columns: [], errors: [], resourceVersio
  * of the other list covers. That list is asked of the same clusters, and
  * what one of them failed to answer is left out and among the errors: it
  * can't be told uncovered. With `servedWith`, what the clusters that don't
- * serve that type hold is left out, as their Clusters' statuses say.
+ * serve that type hold is left out, as their Clusters' statuses say. With
+ * `ownedBy`, what the object doesn't own is, the type between them listed too.
  */
 export function useWidgetList(asked: WidgetQuery | null) {
-  const { uncoveredBy, servedWith, ...query } = asked ?? ({} as WidgetQuery)
+  const { uncoveredBy, servedWith, ownedBy, ...query } = asked ?? ({} as WidgetQuery)
   const whole = useAnyResourceList(asked ? query : null)
   const { clusters } = useClusters()
   const served = JSON.stringify(servedWith)
   const serving = useMemo(() => (served && whole.data ? onlyServing(whole.data, clusters, JSON.parse(served) as TypeRequirement) : undefined), [served, whole.data, clusters])
-  const list = servedWith ? ({ ...whole, data: serving } as typeof whole) : whole
+  const among = servedWith ? ({ ...whole, data: serving } as typeof whole) : whole
+  const list = useOwned(among, query, asked ? ownedBy : undefined)
   const covering = useResourceList(asked && uncoveredBy ? { cluster: query.cluster, group: uncoveredBy.group, version: uncoveredBy.version, resource: uncoveredBy.resource, namespace: uncoveredBy.namespace } : null)
   const by = JSON.stringify(uncoveredBy)
   const data = useMemo(() => {
@@ -117,6 +120,19 @@ export function useWidgetList(asked: WidgetQuery | null) {
   if (!uncoveredBy) return list
   // The other list is as much of the answer: until it is here there is none, and its failure is this one's.
   return { ...(covering.isError && !list.isError ? covering : list), isPending: list.isPending || covering.isPending, isSuccess: list.isSuccess && covering.isSuccess, data } as typeof list
+}
+
+/** What of `list` an object owns (`Query.ownedBy`), once what may be between them is listed too. */
+function useOwned(list: ReturnType<typeof useAnyResourceList>, query: ListQuery, ownedBy: Owned | undefined): typeof list {
+  const through = ownedBy?.through
+  const between = useResourceList(through ? { cluster: query.cluster, namespace: query.namespace, group: through.group, version: through.version, resource: through.resource, metadataOnly: true } : null)
+  const by = JSON.stringify(ownedBy)
+  const waiting = !!through && !between.data
+  const data = useMemo(() => (by && list.data && !waiting ? ownedOnly(list.data, between.data, JSON.parse(by) as Owned) : undefined), [by, list.data, between.data, waiting])
+  if (!ownedBy) return list
+  if (!through) return { ...list, data } as typeof list
+  // As with what covers a list: no answer until both are here, and either's failure is this one's.
+  return { ...(between.isError && !list.isError ? between : list), isPending: list.isPending || between.isPending, isSuccess: list.isSuccess && between.isSuccess, data } as typeof list
 }
 
 /**

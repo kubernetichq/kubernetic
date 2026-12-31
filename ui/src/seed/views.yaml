@@ -90,6 +90,75 @@ spec:
               legend: "Received"
             - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod="{{object.metadata.name}}"}[{{range.rate}}]))'
               legend: "Sent"
+    # What Trivy Operator says of it, where it runs: its reports by their counts, each opened for the findings.
+    - id: security
+      label: Security
+      placement: afterOverview
+      requires: [{ group: aquasecurity.github.io, resource: vulnerabilityreports }]
+      widgets:
+        - id: vulnerabilities
+          type: table
+          title: Vulnerabilities
+          description: What Trivy found in the image of each of its containers. Open one for the versions that fix them. Those of what controls it, where something does.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: vulnerabilityreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"
+        - id: secrets
+          type: table
+          title: Exposed secrets
+          description: Keys, tokens and passwords in the files of its images.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: exposedsecretreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"
+        - id: configuration
+          type: table
+          title: Configuration
+          description: How it is set up, against Trivy's checks. Open it for what to change.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have checked it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: configauditreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"
+        - id: software
+          type: table
+          title: Software
+          description: The packages and libraries in its images.
+          colSpan: 12
+          pageSize: 6
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: sbomreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
@@ -195,6 +264,99 @@ spec:
               legend: "Received"
             - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
               legend: "Sent"
+    # What Trivy Operator says of it, where it runs: its reports by their counts, each opened for the findings.
+    - id: security
+      label: Security
+      placement: afterOverview
+      requires: [{ group: aquasecurity.github.io, resource: vulnerabilityreports }]
+      widgets:
+        - id: vulnerabilities
+          type: table
+          title: Vulnerabilities
+          description: What Trivy found in the image of each of its containers. Open one for the versions that fix them.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: vulnerabilityreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+              # Its current revision's ReplicaSet, which the reports are of.
+              through:
+                group: apps
+                version: v1
+                resource: replicasets
+                where: [{ path: 'metadata.annotations["deployment.kubernetes.io/revision"]', op: eq, value: '{{object.metadata.annotations["deployment.kubernetes.io/revision"] ?? 1}}' }]
+        - id: secrets
+          type: table
+          title: Exposed secrets
+          description: Keys, tokens and passwords in the files of its images.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: exposedsecretreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+              # Its current revision's ReplicaSet, which the reports are of.
+              through:
+                group: apps
+                version: v1
+                resource: replicasets
+                where: [{ path: 'metadata.annotations["deployment.kubernetes.io/revision"]', op: eq, value: '{{object.metadata.annotations["deployment.kubernetes.io/revision"] ?? 1}}' }]
+        - id: configuration
+          type: table
+          title: Configuration
+          description: How it is set up, against Trivy's checks. Open it for what to change.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have checked it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: configauditreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+              # Its current revision's ReplicaSet, which the reports are of.
+              through:
+                group: apps
+                version: v1
+                resource: replicasets
+                where: [{ path: 'metadata.annotations["deployment.kubernetes.io/revision"]', op: eq, value: '{{object.metadata.annotations["deployment.kubernetes.io/revision"] ?? 1}}' }]
+        - id: software
+          type: table
+          title: Software
+          description: The packages and libraries in its images.
+          colSpan: 12
+          pageSize: 6
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: sbomreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+              # Its current revision's ReplicaSet, which the reports are of.
+              through:
+                group: apps
+                version: v1
+                resource: replicasets
+                where: [{ path: 'metadata.annotations["deployment.kubernetes.io/revision"]', op: eq, value: '{{object.metadata.annotations["deployment.kubernetes.io/revision"] ?? 1}}' }]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
@@ -207,6 +369,76 @@ spec:
     pods: "{{object.spec.selector.matchLabels}}"
     # A ReplicaSet says little by itself: a Deployment's topology goes straight to its pods.
     skipped: true
+  tabs:
+    # What Trivy Operator says of it, where it runs: its reports by their counts, each opened for the findings.
+    - id: security
+      label: Security
+      placement: afterOverview
+      requires: [{ group: aquasecurity.github.io, resource: vulnerabilityreports }]
+      widgets:
+        - id: vulnerabilities
+          type: table
+          title: Vulnerabilities
+          description: What Trivy found in the image of each of its containers. Open one for the versions that fix them.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: vulnerabilityreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: secrets
+          type: table
+          title: Exposed secrets
+          description: Keys, tokens and passwords in the files of its images.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: exposedsecretreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: configuration
+          type: table
+          title: Configuration
+          description: How it is set up, against Trivy's checks. Open it for what to change.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have checked it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: configauditreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: software
+          type: table
+          title: Software
+          description: The packages and libraries in its images.
+          colSpan: 12
+          pageSize: 6
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: sbomreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
@@ -248,6 +480,76 @@ spec:
             metadata:
               annotations:
                 kubectl.kubernetes.io/restartedAt: "{{now}}"
+  tabs:
+    # What Trivy Operator says of it, where it runs: its reports by their counts, each opened for the findings.
+    - id: security
+      label: Security
+      placement: afterOverview
+      requires: [{ group: aquasecurity.github.io, resource: vulnerabilityreports }]
+      widgets:
+        - id: vulnerabilities
+          type: table
+          title: Vulnerabilities
+          description: What Trivy found in the image of each of its containers. Open one for the versions that fix them.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: vulnerabilityreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: secrets
+          type: table
+          title: Exposed secrets
+          description: Keys, tokens and passwords in the files of its images.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: exposedsecretreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: configuration
+          type: table
+          title: Configuration
+          description: How it is set up, against Trivy's checks. Open it for what to change.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have checked it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: configauditreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: software
+          type: table
+          title: Software
+          description: The packages and libraries in its images.
+          colSpan: 12
+          pageSize: 6
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: sbomreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
@@ -342,6 +644,75 @@ spec:
               legend: "Received"
             - query: 'sum(rate(container_network_transmit_bytes_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}"}[{{range.rate}}]))'
               legend: "Sent"
+    # What Trivy Operator says of it, where it runs: its reports by their counts, each opened for the findings.
+    - id: security
+      label: Security
+      placement: afterOverview
+      requires: [{ group: aquasecurity.github.io, resource: vulnerabilityreports }]
+      widgets:
+        - id: vulnerabilities
+          type: table
+          title: Vulnerabilities
+          description: What Trivy found in the image of each of its containers. Open one for the versions that fix them.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: vulnerabilityreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: secrets
+          type: table
+          title: Exposed secrets
+          description: Keys, tokens and passwords in the files of its images.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: exposedsecretreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: configuration
+          type: table
+          title: Configuration
+          description: How it is set up, against Trivy's checks. Open it for what to change.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have checked it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: configauditreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: software
+          type: table
+          title: Software
+          description: The packages and libraries in its images.
+          colSpan: 12
+          pageSize: 6
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: sbomreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
@@ -1022,6 +1393,76 @@ spec:
           ownerReferences:
             - { apiVersion: batch/v1, kind: CronJob, name: "{{metadata.name}}", uid: "{{metadata.uid}}", controller: true, blockOwnerDeletion: true }
         spec: "{{spec.jobTemplate.spec}}"
+  tabs:
+    # What Trivy Operator says of it, where it runs: its reports by their counts, each opened for the findings.
+    - id: security
+      label: Security
+      placement: afterOverview
+      requires: [{ group: aquasecurity.github.io, resource: vulnerabilityreports }]
+      widgets:
+        - id: vulnerabilities
+          type: table
+          title: Vulnerabilities
+          description: What Trivy found in the image of each of its containers. Open one for the versions that fix them.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: vulnerabilityreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: secrets
+          type: table
+          title: Exposed secrets
+          description: Keys, tokens and passwords in the files of its images.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: exposedsecretreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: configuration
+          type: table
+          title: Configuration
+          description: How it is set up, against Trivy's checks. Open it for what to change.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have checked it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: configauditreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
+        - id: software
+          type: table
+          title: Software
+          description: The packages and libraries in its images.
+          colSpan: 12
+          pageSize: 6
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: sbomreports
+            ownedBy:
+              uid: "{{object.metadata.uid}}"
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
@@ -1053,3 +1494,73 @@ spec:
       colSpan: 12
       search: true
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+  tabs:
+    # What Trivy Operator says of it, where it runs: its reports by their counts, each opened for the findings.
+    - id: security
+      label: Security
+      placement: afterOverview
+      requires: [{ group: aquasecurity.github.io, resource: vulnerabilityreports }]
+      widgets:
+        - id: vulnerabilities
+          type: table
+          title: Vulnerabilities
+          description: What Trivy found in the image of each of its containers. Open one for the versions that fix them. Those of its CronJob, where it is a run of one.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: vulnerabilityreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"
+        - id: secrets
+          type: table
+          title: Exposed secrets
+          description: Keys, tokens and passwords in the files of its images.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: exposedsecretreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"
+        - id: configuration
+          type: table
+          title: Configuration
+          description: How it is set up, against Trivy's checks. Open it for what to change.
+          colSpan: 12
+          pageSize: 6
+          order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+          emptyText: No report. Trivy may not have checked it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: configauditreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"
+        - id: software
+          type: table
+          title: Software
+          description: The packages and libraries in its images.
+          colSpan: 12
+          pageSize: 6
+          emptyText: No report. Trivy may not have scanned it yet.
+          query:
+            cluster: "{{object.$cluster}}"
+            namespace: "{{object.metadata.namespace}}"
+            group: aquasecurity.github.io
+            version: v1alpha1
+            resource: sbomreports
+            ownedBy:
+              uid: "{{object.metadata.ownerReferences[0].uid ?? object.metadata.uid}}"

@@ -81,6 +81,9 @@ const KIND_ICONS: Record<string, string> = {
   ClusterClass: "clipboard-list", KubeadmControlPlane: "server-cog", KubeadmConfig: "file-code",
   Revision: "git-commit-horizontal", Broker: "inbox", Trigger: "funnel",
   Kafka: "waypoints", KafkaNodePool: "server", KafkaTopic: "list-ordered", KafkaUser: "user", KafkaConnect: "plug", KafkaConnector: "puzzle",
+  VulnerabilityReport: "shield-alert", ClusterVulnerabilityReport: "shield-alert", ExposedSecretReport: "key", ConfigAuditReport: "file-check", ClusterConfigAuditReport: "file-check",
+  RbacAssessmentReport: "shield", ClusterRbacAssessmentReport: "shield", InfraAssessmentReport: "server-cog", ClusterInfraAssessmentReport: "server-cog",
+  SbomReport: "scroll-text", ClusterSbomReport: "scroll-text", ClusterComplianceReport: "clipboard-list",
   AuthorizationPolicy: "shield", RequestAuthentication: "key-square", Telemetry: "activity",
 }
 
