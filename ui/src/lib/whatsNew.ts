@@ -31,11 +31,21 @@ function remember(version: string) {
  * the first version to tell) is told nothing, nor is a build that is no
  * release (`dev`, between tags), which is remembered as nothing, nor the
  * demo mounted on another page (`embedded()`). Decided once per load, so
- * asking again (a remount, React's StrictMode) answers the same.
+ * asking again (a remount, React's StrictMode) answers the same, until it is
+ * closed (`whatsNewClosed`).
  */
 export function whatsNewOnStart(running: string): string | undefined {
   if (!(running in decided)) decided[running] = decide(running)
   return decided[running]
+}
+
+/**
+ * "What's new" was closed: this start has told it. The shell that opens it is
+ * mounted again on coming back from a screen outside it (the Studio's), and
+ * would open it again.
+ */
+export function whatsNewClosed(running: string) {
+  decided[running] = undefined
 }
 
 const decided: Record<string, string | undefined> = {}
