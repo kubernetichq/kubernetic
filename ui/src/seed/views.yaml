@@ -13,7 +13,7 @@
 # it prints in other words; add a column it lacks with `extraColumns`.
 #
 # Only Kubernetes' own types and the portal's are here. An integration's Views are
-# in its own file, integrations/<name>.yaml.
+# in its own file, integrations/<category>/<name>.yaml.
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
 metadata:

@@ -44,7 +44,7 @@ func TestLoad(t *testing.T) {
 	}
 }
 
-// What an integration adds is in a file of its own, seed/integrations/<name>.yaml:
+// What an integration adds is in a file of its own, seed/integrations/<category>/<name>.yaml:
 // the files of the seed's root have Views and Forms of Kubernetes' own types and
 // the portal's alone.
 func TestIntegrationsApart(t *testing.T) {
@@ -66,11 +66,14 @@ func TestIntegrationsApart(t *testing.T) {
 		}
 		for _, o := range objs {
 			if group, ok := o.Lookup("spec", "target", "group").(string); ok && !slices.Contains(own, group) {
-				t.Errorf("%s %s is of %s: move it from %s to its integration's file, integrations/<name>.yaml", o.Kind(), o.Name(), group, name)
+				t.Errorf("%s %s is of %s: move it from %s to its integration's file, integrations/<category>/<name>.yaml", o.Kind(), o.Name(), group, name)
 			}
 		}
 	}
-	integrations, err := fs.Glob(files, "seed/integrations/*.yaml")
+	if loose, _ := fs.Glob(files, "seed/integrations/*.yaml"); len(loose) > 0 {
+		t.Errorf("%v: move each to its category's folder, integrations/<category>/", loose)
+	}
+	integrations, err := fs.Glob(files, "seed/integrations/*/*.yaml")
 	if err != nil {
 		t.Fatal(err)
 	}

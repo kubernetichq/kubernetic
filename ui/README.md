@@ -49,8 +49,11 @@ hub cluster (`mgmt-eu-west`). Seed manifests are plain YAML in
 
 `pages.yaml`, `views.yaml` and `forms.yaml` hold only what is about Kubernetes'
 own types and the portal's. Everything an integration adds (Argo CD, KEDA,
-Velero…) is in one file of its own, `integrations/<name>.yaml`: its Pages,
-Views and Forms together. Every YAML file in the folder is picked up, so a new
+Velero…) is in one file of its own,
+`integrations/<category>/<name>.yaml`: its Pages, Views and Forms together. The
+categories are `autoscaling`, `data`, `delivery`,
+`networking`, `observability`, `platform`, `security`, `storage`;
+they only sort the files. Every YAML file in the folder is picked up, so a new
 integration is a new file, listed nowhere; only the sidebar's `profiles.yaml`
 and `access-policies.yaml` name its Page, for the roles that get it.
 

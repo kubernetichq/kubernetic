@@ -694,8 +694,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
 - The only coded screens are generic (page renderer, any-type list/detail, form
   runner, cluster explorer, Studio). New screens are Page CRs in
   the seed.
-- **An integration is one file**, `ui/src/seed/integrations/<name>.yaml`: the
-  Pages, Views and Forms it adds, together. Every YAML file under the seed is
+- **An integration is one file**,
+  `ui/src/seed/integrations/<category>/<name>.yaml`: the Pages, Views and Forms
+  it adds, together. The category (`autoscaling`, `data`, `delivery`,
+  `networking`, `observability`, `platform`, `security`, `storage`) only sorts the files. Every YAML file under the seed is
   read (the fake's glob, `make seed`, `manifests.Load`), so a new one is listed
   nowhere, and built-ins are in order of name, whatever file they are in. The
   seed's `pages.yaml`, `views.yaml` and `forms.yaml` hold only what is about

@@ -2,7 +2,7 @@
 // serves itself, and the AccessPolicies `kubernetic install` creates.
 //
 // crds/ lives here. seed/ is copied from ui/src/seed at build time (make
-// seed), its folders included (integrations/ has a file for each), so the seed
+// seed), its folders included (integrations/<category>/ has a file for each), so the seed
 // the UI's fake backend runs on and the one the IDP serves and installs are the
 // same files.
 package manifests
@@ -57,7 +57,7 @@ func Load(hub string) (app.Bundle, error) {
 	return b, nil
 }
 
-// load reads every YAML file under dir, in its folders too.
+// load reads every embedded YAML file under dir, in its folders too.
 func load(dir, hub string) ([]domain.Object, error) {
 	var out []domain.Object
 	err := fs.WalkDir(files, dir, func(name string, e fs.DirEntry, err error) error {

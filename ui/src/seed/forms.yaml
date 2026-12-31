@@ -8,7 +8,7 @@
 # same type is edited as YAML.
 #
 # Only Kubernetes' own types and the portal's are here. An integration's Forms are
-# in its own file, integrations/<name>.yaml.
+# in its own file, integrations/<category>/<name>.yaml.
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Form
 metadata:
