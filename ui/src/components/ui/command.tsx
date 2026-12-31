@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Command as CommandPrimitive } from "cmdk"
 import { cn } from "@/lib/utils"
+import { VERBATIM } from "@/lib/verbatim"
 
 import {
   Dialog,
@@ -79,6 +80,7 @@ function CommandInput({
             "w-full text-sm outline-hidden disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
+          {...VERBATIM}
           {...props}
         />
         <InputGroupAddon>

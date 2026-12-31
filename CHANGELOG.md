@@ -231,6 +231,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- Fields, in forms, search boxes and the Studio alike, no longer correct,
+  complete, capitalize or spell-check what you type.
 - Values in a monospaced font sit level with the rest of their row.
 - An object's Topology stays where it is while it loads, and from one object to the
   next, instead of its card moving and changing height.
