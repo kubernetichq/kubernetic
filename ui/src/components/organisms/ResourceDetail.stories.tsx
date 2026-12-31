@@ -128,6 +128,12 @@ export const KnativeServiceFailed: Story = { args: { objRef: { cluster: "staging
 export const KnativeRevisionAtZero: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "serving.knative.dev", version: "v1", resource: "revisions", namespace: "shop-events", name: "receipts-00002" } } }
 export const KnativeBroker: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "eventing.knative.dev", version: "v1", resource: "brokers", namespace: "shop-events", name: "default" } } }
 export const KnativeTrigger: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "eventing.knative.dev", version: "v1", resource: "triggers", namespace: "shop-events", name: "send-receipt" } } }
+/** An upgrade that waits for approval, a version its OperatorGroup doesn't suit, what a plan would install, and a catalog whose pod can't start. */
+export const OlmSubscription: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "operators.coreos.com", version: "v1alpha1", resource: "subscriptions", namespace: "openshift-logging", name: "cluster-logging" } } }
+export const OlmSubscriptionTopology: Story = { args: { ...OlmSubscription.args, tab: "topology" } }
+export const OlmSubscriptionUnresolved: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "operators.coreos.com", version: "v1alpha1", resource: "subscriptions", namespace: "openshift-lightspeed", name: "lightspeed-operator" } } }
+export const OlmOperatorFailed: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "operators.coreos.com", version: "v1alpha1", resource: "clusterserviceversions", namespace: "openshift-nfd", name: "nfd.v4.20.0" } } }
+export const OlmCatalogDown: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "operators.coreos.com", version: "v1alpha1", resource: "catalogsources", namespace: "openshift-marketplace", name: "acme-operators" } } }
 /** OpenShift in the middle of an update: the version, an operator that is degraded, and the workers, restarted one at a time. */
 export const OpenShiftClusterVersion: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "config.openshift.io", version: "v1", resource: "clusterversions", name: "version" } } }
 export const OpenShiftOperatorDegraded: Story = { args: { objRef: { cluster: "ocp-eu-central-1", group: "config.openshift.io", version: "v1", resource: "clusteroperators", name: "insights" } } }

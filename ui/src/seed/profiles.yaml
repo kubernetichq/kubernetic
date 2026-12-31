@@ -40,6 +40,7 @@ spec:
       items:
         - page: nodes
         - page: openshift
+        - page: olm
         - page: autoscaling
         - page: keda
         - page: karpenter

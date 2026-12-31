@@ -73,6 +73,7 @@ export function ResourceListPage() {
           <>
             <span className="block font-mono">{typeKey({ group, resource })}</span>
             <span className="block">{view ? `Columns of view “${view.metadata.name}”` : type?.builtin === false ? "CRD printer columns" : "Default columns"}</span>
+            {view?.spec.labelSelector && <span className="block">Only <span className="font-mono">{view.spec.labelSelector}</span></span>}
           </>
         }
         icon={EXPLORE_ICON}
@@ -88,7 +89,7 @@ export function ResourceListPage() {
       <TableCountProvider value={report}>
         {/* The screen is the table: it runs to the sides and the bottom of the page's card. */}
         <CardEdgeContext.Provider value={PAGE_EDGE}>
-          <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined }} actions="all" pageSize={20} fill details onRowsChange={remember} />
+          <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined, ...(view?.spec.labelSelector ? { labelSelector: view.spec.labelSelector } : {}) }} actions="all" pageSize={20} fill details onRowsChange={remember} />
         </CardEdgeContext.Provider>
       </TableCountProvider>
     </div>

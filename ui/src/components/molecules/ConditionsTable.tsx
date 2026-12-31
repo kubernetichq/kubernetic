@@ -13,7 +13,7 @@ export interface Condition {
 }
 
 /** What something is doing, not whether it is well (Cluster API's): False is that it isn't now. */
-const DOING = new Set(["RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Updating", "Deleting"])
+const DOING = new Set(["RollingOut", "ScalingUp", "ScalingDown", "Remediating", "Updating", "Deleting", "BundleUnpacking", "InstallPlanPending"])
 
 /**
  * How a condition's status reads, where True isn't good news: a node under
@@ -28,6 +28,8 @@ function intentsOf(c: Condition, all: Condition[]): Record<string, Intent> | und
   if (c.type === "Fallback" || c.type === "Paused" || c.type === "ReconciliationPaused" || c.type === "Warning" || c.type === "Unmanaged") return { True: "warning", False: "neutral" }
   if (DOING.has(c.type)) return { True: "warning", False: "neutral" }
   if (c.type === "Drifted") return { True: "warning", False: "neutral" }
+  // A Job's Failed, and what Operator Lifecycle Manager couldn't do of a Subscription.
+  if (c.type.endsWith("Failed") || c.type === "CatalogSourcesUnhealthy" || c.type === "MultipleOperatorGroup") return { True: "critical", False: "good" }
   if (c.type.endsWith("Degraded") || c.type === "Failing") return { True: "critical", False: "good" }
   if (c.type === "Progressing" && all.some((x) => x.type === "Degraded" || x.type === "Failing")) return { True: "warning", False: "neutral" }
   if (c.type === "Updated" || c.type === "Upgradeable") return { False: "warning" }

@@ -23,7 +23,7 @@ import { certManagerObjects } from "./certmanager"
 import { cnpgObjects, isCnpg } from "./cnpg"
 import { pgoObjects } from "./crunchy"
 import { crossplaneObjects, isManaged } from "./crossplane"
-import { ARGO_CRDS, CALICO_CRDS, CAPI_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, OPENSHIFT_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, STRIMZI_CRDS, TEKTON_CRDS, TRIVY_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
+import { ARGO_CRDS, CALICO_CRDS, CAPI_CRDS, CERT_MANAGER_CRDS, CILIUM_CRDS, CNPG_CRDS, CROSSPLANE_CRDS, ESO_CRDS, FLUX_CRDS, GATEKEEPER_CRDS, GATEWAY_CRDS, IDP_CRDS, ISTIO_CRDS, KARPENTER_CRDS, KEDA_CRDS, KEDA_HTTP_CRDS, KNATIVE_CRDS, KYVERNO_CRDS, LONGHORN_CRDS, METALLB_CRDS, MONITORING_CRDS, OLM_CRDS, OPENSHIFT_CRDS, PGO_CRDS, ROLLOUTS_CRDS, SEALED_SECRETS_CRDS, SECRETS_STORE_CRDS, SNAPSHOT_CRDS, SOURCE_WATCHER_CRDS, STRIMZI_CRDS, TEKTON_CRDS, TRIVY_CRDS, TRAEFIK_CRDS, VELERO_CRDS, VPA_CRDS } from "./crds"
 import { CALICO_NS, calicoObjects } from "./calico"
 import { ciliumObjects, hasCilium } from "./cilium"
 import { ISTIO_NS, istioObjects } from "./istio"
@@ -52,6 +52,7 @@ import { hasMetallb, metallbObjects, METALLB_NS } from "./metallb"
 import { CAPI_NAMESPACES, clusterApiObjects, hasClusterApi } from "./clusterapi"
 import { hasKnative, knativeObjects, KNATIVE_APPS_NS, KNATIVE_EVENTING_NS, KNATIVE_SERVING_NS, KOURIER_NS } from "./knative"
 import { monitoringObjects } from "./monitoring"
+import { olmObjects } from "./olm"
 import { hasOpenShift, openshiftObjects } from "./openshift"
 
 const STORAGE_CLASS: Record<string, string> = { gke: "standard-rwo", eks: "gp3", kind: "standard", k3s: "local-path", aks: "managed-csi", openshift: "gp3-csi" }
@@ -143,7 +144,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   if (hasClusterApi(c)) out.push(...structuredClone(CAPI_CRDS))
   if (hasKnative(c)) out.push(...structuredClone(KNATIVE_CRDS))
   if (hasStrimzi(c)) out.push(...structuredClone(STRIMZI_CRDS))
-  if (hasOpenShift(c)) out.push(...structuredClone(OPENSHIFT_CRDS))
+  if (hasOpenShift(c)) out.push(...structuredClone(OPENSHIFT_CRDS), ...structuredClone(OLM_CRDS))
   if (hasKeda(c)) out.push(...structuredClone(KEDA_CRDS))
   if (hasKedaHttp(c)) out.push(...structuredClone(KEDA_HTTP_CRDS))
   if (hasSealedSecrets(c)) out.push(...structuredClone(SEALED_SECRETS_CRDS))
@@ -363,6 +364,7 @@ function generateCluster(c: ClusterSeed): K8sObject[] {
   out.push(...strimziObjects(c, ctx, out))
   // On its own random stream, after the nodes, the pods on them and the Services its Routes send to.
   out.push(...openshiftObjects(c, ctx, out))
+  out.push(...olmObjects(c, ctx))
   // After ESO and CloudNativePG: it resolves their Secrets and monitors their clusters.
   out.push(...monitoringObjects(c, ctx, out))
   out.push(...rolloutObjects(c, ctx, out))

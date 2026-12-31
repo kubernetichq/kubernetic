@@ -9,6 +9,7 @@ import { rolloutsLogLine } from "./seed/rollouts"
 import { sealedSecretsLogLine } from "./seed/sealedSecrets"
 import { stepLogLine, stepLogs, tektonLogLine } from "./seed/tekton"
 import { longhornLogLine } from "./seed/longhorn"
+import { olmLogLine } from "./seed/olm"
 import { strimziLogLine } from "./seed/strimzi"
 import { isVeleroServer, veleroLogLine } from "./seed/velero"
 
@@ -57,6 +58,8 @@ export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObjec
 export function logLine(pod: K8sObject, container: string, image: string, r: Rng, at: string, reconciled: K8sObject[] = []): string {
   const controller = fluxController(image)
   if (controller) return fluxLogLine(controller, reconciled, r, at)
+  const olm = olmLogLine(container, reconciled, r, at)
+  if (olm) return olm
   if (container === "longhorn-manager") return longhornLogLine(reconciled.filter((o) => o.apiVersion.startsWith("longhorn.io/")), r, at)
   if (image.startsWith("quay.io/strimzi/operator:")) return strimziLogLine(container, reconciled, r, at)
   if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)

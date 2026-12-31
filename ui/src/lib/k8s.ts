@@ -119,6 +119,8 @@ const FROM_CELLS: Record<string, (cells: Record<string, unknown>) => string | un
   "tekton.dev/taskruns": tektonRun,
   ...Object.fromEntries(TRIVY_REPORTS.map((k) => [`${TRIVY}/${k.toLowerCase()}s`, trivyCells])),
   [`${TRIVY}/clustercompliancereports`]: (c) => complianceOf(c.Fail, c.Pass),
+  // Whole, one is some 100 KB (an operator's manifests and its icon), and there may be a copy in every namespace.
+  "operators.coreos.com/clusterserviceversions": (c) => (c.Phase as string | undefined) || "Pending",
 }
 
 /** A Tekton run's word: the reason of its one condition, `Succeeded`, which its CRD prints. None before its controller saw it. */
@@ -157,6 +159,7 @@ const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => str
   "tekton.dev/TaskRun": tektonRun,
   ...Object.fromEntries(TRIVY_REPORTS.map((k) => [`${TRIVY}/${k}`, trivyCells])),
   [`${TRIVY}/ClusterComplianceReport`]: FROM_CELLS[`${TRIVY}/clustercompliancereports`],
+  "operators.coreos.com/ClusterServiceVersion": FROM_CELLS["operators.coreos.com/clusterserviceversions"],
 }
 
 /** Strimzi's: what it couldn't do is a condition of type NotReady, beside no Ready at all, but for a topic, whose Ready is False. */
@@ -312,6 +315,35 @@ function openshiftStatus(group: string, obj: K8sObject): string | undefined {
   }
 }
 
+/** Operator Lifecycle Manager's: Knative and others have a Subscription too. */
+function olmStatus(obj: K8sObject): string | undefined {
+  const { status } = obj
+  const is = (type: string) => condition(obj, type)?.status === "True"
+  switch (obj.kind) {
+    case "Subscription": {
+      const failed = ["ResolutionFailed", "InstallPlanFailed", "BundleUnpackFailed"].find(is)
+      if (failed) return failed
+      // Its state is UpgradePending for the first install too, and until the plan it waits for is done.
+      const plan = condition(obj, "InstallPlanPending")
+      if (plan?.status === "True" && plan.reason === "Installing") return "Installing"
+      if (status?.state === "UpgradePending") return status.installedCSV ? "UpgradePending" : plan?.status === "True" ? plan.reason || "Pending" : "Pending"
+      // What is installed runs on, but no upgrade can be found for it.
+      if (is("CatalogSourcesUnhealthy")) return "CatalogSourcesUnhealthy"
+      // OLM says nothing of one it doesn't look at: in a namespace with no OperatorGroup, or with several.
+      return status?.state || "Pending"
+    }
+    case "CatalogSource":
+      return status?.connectionState?.lastObservedState || status?.reason || "Pending"
+    case "OperatorGroup": {
+      const wrong = ((status?.conditions ?? []) as { type: string; status: string; reason?: string }[]).find((c) => c.status === "True")
+      return wrong ? wrong.reason || wrong.type : status?.lastUpdated ? "Ready" : "Pending"
+    }
+    case "ClusterServiceVersion":
+    case "InstallPlan":
+      return status?.phase || "Pending"
+  }
+}
+
 /** Whether any of Gatekeeper's pods says it couldn't take this template or constraint. */
 const gatekeeperErrors = (obj: K8sObject): boolean => !!obj.status?.byPod?.some((p: { errors?: unknown[] }) => p.errors?.length)
 
@@ -346,6 +378,10 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
   }
   const openshift = openshiftStatus(parseApiVersion(obj.apiVersion).group, obj)
   if (openshift) return openshift
+  if (parseApiVersion(obj.apiVersion).group === "operators.coreos.com") {
+    const status = olmStatus(obj)
+    if (status) return status
+  }
   switch (obj.kind) {
     case "Pod": {
       const waiting = obj.status?.containerStatuses?.find((c: { state?: { waiting?: unknown } }) => c.state?.waiting)
@@ -672,6 +708,7 @@ export function matchesLabelSelector(labels: Record<string, string> | undefined,
       const eq = term.split("=")
       // Like the API server, `key=` matches only an empty value, not a missing label.
       if (eq.length === 2) return labels?.[eq[0].trim()] === eq[1].trim()
+      if (term.startsWith("!")) return labels?.[term.slice(1).trim()] === undefined
       return labels?.[term] !== undefined
     })
 }

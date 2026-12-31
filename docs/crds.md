@@ -40,7 +40,7 @@ it).
 | 8 | Cilium | `cilium.io` | CiliumNetworkPolicy, CiliumClusterwideNetworkPolicy, CiliumEndpoint, CiliumNode, CiliumIdentity, CiliumLoadBalancerIPPool | GKE Dataplane V2, AKS (Azure CNI by Cilium), EKS Anywhere, Talos | **Covered** (`cilium` Page) |
 | 9 | Istio | `networking.istio.io`, `security.istio.io`, `telemetry.istio.io` | VirtualService, DestinationRule, Gateway, ServiceEntry, Sidecar, PeerAuthentication, AuthorizationPolicy, RequestAuthentication | OpenShift Service Mesh; GKE (Cloud Service Mesh); Helm | **Covered** (`istio` Page) |
 | 10 | External Secrets | `external-secrets.io` | ExternalSecret, SecretStore, ClusterSecretStore, ClusterExternalSecret, PushSecret | Helm; OpenShift operator | Covered (`external-secrets`) |
-| 11 | Operator Lifecycle Manager | `operators.coreos.com` | Subscription, ClusterServiceVersion, InstallPlan, CatalogSource, OperatorGroup | Every OpenShift and OKD; operatorhub.io | Next |
+| 11 | Operator Lifecycle Manager | `operators.coreos.com` | Subscription, ClusterServiceVersion, InstallPlan, CatalogSource, OperatorGroup | Every OpenShift and OKD; operatorhub.io | **Covered** (`olm` Page) |
 | 12 | OpenShift platform | `config.openshift.io`, `route.openshift.io`¹, `machine.openshift.io`, `machineconfiguration.openshift.io` | ClusterVersion, ClusterOperator, Route, MachineSet, Machine, MachineConfigPool | Every OpenShift | **Covered** (`openshift` Page; Routes on `networking`) |
 | 13 | KEDA | `keda.sh`, `eventing.keda.sh`, `http.keda.sh` | ScaledObject, ScaledJob, TriggerAuthentication, ClusterTriggerAuthentication, CloudEventSource, ClusterCloudEventSource, HTTPScaledObject, InterceptorRoute | AKS add-on; OpenShift Custom Metrics Autoscaler; Helm | **Covered** (`keda` Page) |
 | 14 | Flux | `*.toolkit.fluxcd.io` | Kustomization, HelmRelease, GitRepository, OCIRepository, HelmRepository, HelmChart, Bucket, ImageRepository, ImagePolicy, ImageUpdateAutomation, Alert, Provider, Receiver; `source.extensions.fluxcd.io` ArtifactGenerator | Helm, `flux bootstrap`; AKS GitOps extension | **Covered** (`flux` Page) |
@@ -89,5 +89,8 @@ The first five that had no Views were added together:
 - **Istio** (`istio`): virtual services, destination rules and gateways,
   service entries for what is outside the mesh, and the mTLS and
   authorization policies.
+- **Operator Lifecycle Manager** (`olm`): the operators installed, each once,
+  their subscriptions and what keeps them from an upgrade, the install plans to
+  approve, the catalogs and the operator groups.
 
-The next is OLM, which the fake fleet's OpenShift cluster can show.
+The next is the first row that says "Not yet".

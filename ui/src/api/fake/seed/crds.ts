@@ -1,4 +1,5 @@
 import type { K8sObject, PrinterColumn } from "../../types"
+import { OLM_OWNED } from "./olm"
 
 export function crd(
   group: string,
@@ -1378,4 +1379,48 @@ export const KARPENTER_CRDS = [
 export const SECRETS_STORE_CRDS = [
   crd("secrets-store.csi.x-k8s.io", "v1", "SecretProviderClass", "secretproviderclasses", "Namespaced"),
   crd("secrets-store.csi.x-k8s.io", "v1", "SecretProviderClassPodStatus", "secretproviderclasspodstatuses", "Namespaced"),
+]
+
+/** Operator Lifecycle Manager's, and the types the operators it installed there add. */
+export const OLM_CRDS = [
+  crd("operators.coreos.com", "v1alpha1", "Subscription", "subscriptions", "Namespaced", {
+    shortNames: ["sub", "subs"],
+    categories: ["olm"],
+    columns: [
+      { name: "Package", type: "string", jsonPath: ".spec.name" },
+      { name: "Source", type: "string", jsonPath: ".spec.source" },
+      { name: "Channel", type: "string", jsonPath: ".spec.channel" },
+    ],
+  }),
+  crd("operators.coreos.com", "v1alpha1", "ClusterServiceVersion", "clusterserviceversions", "Namespaced", {
+    shortNames: ["csv", "csvs"],
+    categories: ["olm"],
+    columns: [
+      { name: "Display", type: "string", jsonPath: ".spec.displayName" },
+      { name: "Version", type: "string", jsonPath: ".spec.version" },
+      { name: "Replaces", type: "string", jsonPath: ".spec.replaces" },
+      { name: "Phase", type: "string", jsonPath: ".status.phase" },
+    ],
+  }),
+  crd("operators.coreos.com", "v1alpha1", "InstallPlan", "installplans", "Namespaced", {
+    shortNames: ["ip"],
+    categories: ["olm"],
+    columns: [
+      { name: "CSV", type: "string", jsonPath: ".spec.clusterServiceVersionNames[0]" },
+      { name: "Approval", type: "string", jsonPath: ".spec.approval" },
+      { name: "Approved", type: "boolean", jsonPath: ".spec.approved" },
+    ],
+  }),
+  crd("operators.coreos.com", "v1alpha1", "CatalogSource", "catalogsources", "Namespaced", {
+    shortNames: ["catsrc"],
+    categories: ["olm"],
+    columns: [
+      { name: "Display", type: "string", jsonPath: ".spec.displayName" },
+      { name: "Type", type: "string", jsonPath: ".spec.sourceType" },
+      { name: "Publisher", type: "string", jsonPath: ".spec.publisher" },
+      age,
+    ],
+  }),
+  crd("operators.coreos.com", "v1", "OperatorGroup", "operatorgroups", "Namespaced", { shortNames: ["og"], categories: ["olm"] }),
+  ...OLM_OWNED.map((d) => crd(d.group, d.version, d.kind, d.plural, "Namespaced")),
 ]
