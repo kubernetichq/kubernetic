@@ -485,6 +485,13 @@ const openshift: NamespaceSeed[] = (
     ["openshift-authentication", [["oauth-openshift", 2, 6443]]],
     ["openshift-console", [["console", 2, 8443]]],
     ["openshift-insights", [["insights-operator", 1]]],
+    ["openshift-operator-lifecycle-manager", [["olm-operator", 1], ["catalog-operator", 1], ["package-server-manager", 1], ["packageserver", 2, 5443]]],
+    ["openshift-marketplace", [["marketplace-operator", 1]]],
+    ["openshift-operators", []],
+    ["openshift-logging", []],
+    ["openshift-nfd", []],
+    ["openshift-compliance", []],
+    ["openshift-lightspeed", []],
     ["openshift-monitoring", [["prometheus-k8s", 2, 9091], ["thanos-querier", 2, 9091], ["kube-state-metrics", 1, 8443]]],
   ] as [string, [string, number, number?][]][]
 ).map(([name, workloads]) => ({

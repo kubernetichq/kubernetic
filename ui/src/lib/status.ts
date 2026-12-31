@@ -25,6 +25,8 @@ const GOOD = new Set([
   "enabled",
   // OpenShift: a route its router took, nodes on the configuration they are to have
   "admitted", "updated",
+  // Operator Lifecycle Manager: nothing newer in its channel
+  "atlatestknown",
 ])
 // Ran and finished: blue, so a pod that is done never reads as one still running.
 const INFO = new Set(["succeeded", "completed", "complete", "successful"])
@@ -72,6 +74,8 @@ const WARNING = new Set([
   "provisioning", "rollingout", "scalingup", "scalingdown", "updating",
   // Strimzi: a connector's task no worker has taken yet
   "unassigned",
+  // Operator Lifecycle Manager: an operator on its way, waiting for approval, or cut off from its upgrades
+  "installing", "installready", "replacing", "planning", "requiresapproval", "upgradepending", "upgradeavailable", "catalogsourcesunhealthy", "connecting",
 ])
 const CRITICAL = new Set([
   // Tekton: a run it couldn't start as it is, one that took too long, a step that failed
@@ -115,6 +119,8 @@ const CRITICAL = new Set([
   "unhealthy", "remediationstopped", "refversionsnotuptodate", "variablediscoveryfailed",
   // OpenShift: an update that can't go on, and why a router refuses a route
   "failing", "hostalreadyclaimed", "nohostvalue", "invalidhost", "extendedvalidationfailed",
+  // Operator Lifecycle Manager: a version it can't choose, fetch or install, a catalog that doesn't answer, more than one OperatorGroup
+  "resolutionfailed", "bundleunpackfailed", "installplanfailed", "transient_failure", "multipleoperatorgroupsfound",
   // KEDA: nothing scales it, a CloudEventSource that can't deliver, and the HTTP add-on's routes
   "scaledobjectcheckfailed", "scaledjobcheckfailed", "triggererror", "errorscalingtarget", "errorgettingcurrentreplicas",
   "kedajobcreatefailed", "cloudeventsourcefailed", "createerror",

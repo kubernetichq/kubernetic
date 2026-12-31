@@ -1,0 +1,441 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: olm
+spec:
+  title: Operators
+  description: "The operators Operator Lifecycle Manager installs: which run, which have an upgrade waiting for someone to approve it, and which can't be installed, and why."
+  icon: puzzle
+  requires:
+    - { group: operators.coreos.com, resource: clusterserviceversions }
+  widgets:
+    - id: not-running
+      type: stat
+      title: Operators not running
+      description: "Failed, or not installed yet. The copies in the namespaces an operator watches aren't counted."
+      colSpan: 3
+      icon: triangle-alert
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: clusterserviceversions, labelSelector: "!olm.copiedFrom" }
+      where: [{ path: $status, op: neq, value: Succeeded }]
+      trend:
+        # Its own `namespace` is `exported_namespace` where Prometheus keeps that label for the pod it scrapes.
+        query: 'sum(1 - max by (name, namespace, exported_namespace) (csv_succeeded{namespace=~"{{scope.namespace ?? ''.+''}}"} or csv_succeeded{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}))'
+    - id: to-approve
+      type: stat
+      title: Waiting for approval
+      description: Install plans nobody approved yet, of a first install or an upgrade.
+      colSpan: 3
+      icon: hourglass
+      selectable: true
+      meter: [{ atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: warning
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: installplans }
+      where: [{ path: $status, op: eq, value: RequiresApproval }]
+    - id: stuck
+      type: stat
+      title: Subscriptions stuck
+      description: "No version could be chosen, fetched or installed, a catalog doesn't answer, or OLM isn't looking at it: its namespace needs one OperatorGroup."
+      colSpan: 3
+      icon: ban
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: subscriptions }
+      where: [{ path: $status, op: in, value: [ResolutionFailed, BundleUnpackFailed, InstallPlanFailed, CatalogSourcesUnhealthy, Pending] }]
+    - id: catalogs-down
+      type: stat
+      title: Catalogs not connected
+      description: Nothing in them can be installed or upgraded until they answer.
+      colSpan: 3
+      icon: package
+      selectable: true
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: catalogsources }
+      where: [{ path: $status, op: neq, value: READY }]
+    - id: plans
+      type: table
+      title: Waiting for approval
+      description: What each would install. Nothing changes until someone approves it.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      hideWhenEmpty: true
+      actions: [approve]
+      order: [{ path: metadata.creationTimestamp, descending: true }]
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: operators.coreos.com
+        version: v1alpha1
+        resource: installplans
+        where: [{ path: $status, op: eq, value: RequiresApproval }]
+    - id: subscriptions
+      type: table
+      title: Subscriptions
+      description: "The operators asked for, each from a channel of a catalog, those stuck or waiting first."
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [stuck]
+      order: [{ path: $status, first: [ResolutionFailed, BundleUnpackFailed, InstallPlanFailed, Pending, CatalogSourcesUnhealthy, RequiresApproval, UpgradePending, Installing] }, { path: metadata.name }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: subscriptions }
+    - id: operators
+      type: table
+      title: Installed operators
+      description: "A version of each, a ClusterServiceVersion, once: where it runs, not in every namespace it watches."
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [not-running]
+      order: [{ path: $status, first: [Failed, Pending, InstallReady, Installing, Unknown, Replacing, Deleting] }, { path: metadata.name }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: clusterserviceversions, labelSelector: "!olm.copiedFrom" }
+    - id: catalogs
+      type: table
+      title: Catalogs
+      description: Where operators and their upgrades come from.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      filterBy: [catalogs-down]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: catalogsources }
+    - id: groups
+      type: table
+      title: Operator groups
+      description: "Which namespaces the operators of a namespace watch. A namespace takes operators only with exactly one."
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1, resource: operatorgroups }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: olm-subscriptions
+spec:
+  target: { group: operators.coreos.com, resource: subscriptions }
+  icon: bell
+  related:
+    - { name: operator, named: "{{status.installedCSV}}", refType: { group: operators.coreos.com, kind: ClusterServiceVersion } }
+  topology:
+    children:
+      # The version installed, which nothing says is its own: only the Subscription names it.
+      - { group: operators.coreos.com, resource: clusterserviceversions, named: status.installedCSV }
+      - { group: operators.coreos.com, resource: installplans, newest: metadata.creationTimestamp }
+  extraColumns:
+    - { header: Status, description: "AtLatestKnown when its channel has nothing newer. Pending where OLM isn't looking at it: its namespace needs one OperatorGroup.", path: $status, format: status }
+    - { header: Installed, path: status.installedCSV, format: link, link: "/r/{{$cluster}}/operators.coreos.com/v1alpha1/clusterserviceversions/{{metadata.namespace}}/{{$value}}" }
+    - header: Available
+      description: "The version its channel has, where it isn't the one installed."
+      cases:
+        - { when: [{ path: $status, op: in, value: [UpgradePending, RequiresApproval, Installing] }], value: "{{status.currentCSV ?? ''}}" }
+    - header: Approval
+      description: "Manual: someone approves each install plan. Automatic: every version of the channel is installed as it comes out."
+      cases:
+        - { when: [{ path: spec.installPlanApproval, op: eq, value: Manual }], value: Manual }
+        - { value: Automatic }
+    - header: Message
+      description: What keeps it from being installed or upgraded.
+      cases:
+        - { when: [{ path: "status.conditions[type=ResolutionFailed].status", op: eq, value: "True" }], value: "{{status.conditions[type=ResolutionFailed].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=InstallPlanFailed].status", op: eq, value: "True" }], value: "{{status.conditions[type=InstallPlanFailed].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=BundleUnpackFailed].status", op: eq, value: "True" }], value: "{{status.conditions[type=BundleUnpackFailed].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=CatalogSourcesUnhealthy].status", op: eq, value: "True" }], value: "{{status.conditions[type=CatalogSourcesUnhealthy].message ?? ''}}" }
+        - { when: [{ path: $status, op: eq, value: Pending }], value: "OLM hasn't looked at it: its namespace needs an OperatorGroup, and only one." }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - header: Why
+      hideWhenEmpty: true
+      cases:
+        - { when: [{ path: "status.conditions[type=ResolutionFailed].status", op: eq, value: "True" }], value: "{{status.conditions[type=ResolutionFailed].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=InstallPlanFailed].status", op: eq, value: "True" }], value: "{{status.conditions[type=InstallPlanFailed].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=BundleUnpackFailed].status", op: eq, value: "True" }], value: "{{status.conditions[type=BundleUnpackFailed].message ?? ''}}" }
+        - { when: [{ path: "status.conditions[type=CatalogSourcesUnhealthy].status", op: eq, value: "True" }], value: "{{status.conditions[type=CatalogSourcesUnhealthy].message ?? ''}}" }
+        - { when: [{ path: $status, op: eq, value: Pending }], value: "OLM hasn't looked at it: its namespace needs an OperatorGroup, and only one." }
+    - { header: Installed, path: status.installedCSV, format: link, link: "/r/{{$cluster}}/operators.coreos.com/v1alpha1/clusterserviceversions/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
+    - { header: Operator, description: "How the version installed is.", path: $related.operator.status.phase, format: status, intents: { Succeeded: good }, hideWhenEmpty: true }
+    - header: Operator says
+      hideWhenEmpty: true
+      cases:
+        - { when: [{ path: $related.operator.status.phase, op: exists }, { path: $related.operator.status.phase, op: neq, value: Succeeded }], value: "{{$related.operator.status.message ?? ''}}" }
+    - header: Available
+      hideWhenEmpty: true
+      cases:
+        - { when: [{ path: $status, op: in, value: [UpgradePending, RequiresApproval, Installing] }], value: "{{status.currentCSV ?? ''}}" }
+    - { header: Install plan, path: status.installPlanRef.name, format: link, ref: status.installPlanRef, hideWhenEmpty: true }
+    - header: Approval
+      cases:
+        - { when: [{ path: spec.installPlanApproval, op: eq, value: Manual }], value: "Manual: someone approves each install plan" }
+        - { value: "Automatic: every version of the channel, as it comes out" }
+    - { header: Package, path: spec.name, format: mono }
+    - { header: Channel, path: spec.channel }
+    - { header: Catalog, path: spec.source, format: link, link: "/r/{{$cluster}}/operators.coreos.com/v1alpha1/catalogsources/{{spec.sourceNamespace}}/{{$value}}" }
+    - { header: Starts at, description: "The version its first install asks for.", path: spec.startingCSV, format: mono, hideWhenEmpty: true }
+  overview:
+    - id: plans
+      type: table
+      title: Install plans
+      description: What was installed for it, the newest first, and what waits to be.
+      colSpan: 12
+      pageSize: 6
+      actions: [approve]
+      order: [{ path: metadata.creationTimestamp, descending: true }]
+      emptyText: None yet.
+      query:
+        cluster: "{{object.$cluster}}"
+        namespace: "{{object.metadata.namespace}}"
+        group: operators.coreos.com
+        version: v1alpha1
+        resource: installplans
+        where: [{ path: "metadata.ownerReferences[*].name", op: eq, value: "{{object.metadata.name}}" }]
+  tabs:
+    - id: logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          # It chooses versions for a namespace's Subscriptions together.
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "app=catalog-operator" }
+          lines: [{ path: namespace, op: eq, value: "{{object.metadata.namespace}}" }]
+---
+# An operator's version. OLM copies it to every namespace the operator watches: the copies are left out of its list.
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: olm-clusterserviceversions
+spec:
+  target: { group: operators.coreos.com, resource: clusterserviceversions }
+  icon: puzzle
+  labelSelector: "!olm.copiedFrom"
+  # Only what its table prints: whole, each is some 100 KB. Why it failed is on its page.
+  extraColumns:
+    - { header: Phase, path: $status, format: status, intents: { Succeeded: good } }
+  summary:
+    - { header: Phase, path: $status, format: status, intents: { Succeeded: good } }
+    - header: Why
+      hideWhenEmpty: true
+      cases:
+        - { when: [{ path: $status, op: neq, value: Succeeded }], value: "{{status.message ?? ''}}" }
+    - header: Reason
+      hideWhenEmpty: true
+      cases:
+        - { when: [{ path: $status, op: neq, value: Succeeded }], value: "{{status.reason ?? ''}}" }
+    - { header: Copied from, description: "This is a copy, to say the operator watches this namespace. It runs in the other one.", path: 'metadata.labels["olm.copiedFrom"]', format: link, link: "/r/{{$cluster}}/operators.coreos.com/v1alpha1/clusterserviceversions/{{$value}}/{{metadata.name}}", hideWhenEmpty: true }
+    - { header: Name, path: spec.displayName }
+    - { header: Version, path: spec.version, format: mono }
+    - { header: Replaces, path: spec.replaces, format: mono, hideWhenEmpty: true }
+    - { header: Provider, path: spec.provider.name, hideWhenEmpty: true }
+    - { header: Maturity, path: spec.maturity, hideWhenEmpty: true }
+    - header: Watches
+      description: "The namespaces its OperatorGroup has it watch."
+      cases:
+        - { when: [{ path: 'metadata.annotations["olm.targetNamespaces"]', op: exists }], value: '{{metadata.annotations["olm.targetNamespaces"]}}' }
+        - { when: [{ path: 'metadata.annotations["olm.operatorGroup"]', op: exists }, { path: 'metadata.labels["olm.copiedFrom"]', op: missing }], value: Every namespace }
+      hideWhenEmpty: true
+    - { header: Operator group, path: 'metadata.annotations["olm.operatorGroup"]', format: link, link: '/r/{{$cluster}}/operators.coreos.com/v1/operatorgroups/{{metadata.annotations["olm.operatorNamespace"] ?? metadata.namespace}}/{{$value}}', hideWhenEmpty: true }
+  overview:
+    - id: apis
+      type: detail
+      title: What it adds
+      description: The types it installs, for you to make objects of.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.customresourcedefinitions.owned
+      hideWhenEmpty: true
+      search: true
+      fields:
+        - { header: Kind, path: kind }
+        - { header: Version, path: version, format: mono }
+        - { header: Definition, path: name, format: link, link: "/r/{{$object.$cluster}}/apiextensions.k8s.io/v1/customresourcedefinitions/_/{{$value}}" }
+        - { header: Description, path: description }
+    - id: requirements
+      type: detail
+      title: Requirements
+      description: What must be there before it is installed. PresentNotSatisfied, or NotPresent, holds it back.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.requirementStatus
+      hideWhenEmpty: true
+      search: true
+      fields:
+        - { header: Kind, path: kind }
+        - { header: Name, path: name, format: mono }
+        - { header: Status, path: status, format: status, intents: { Present: good, NotPresent: critical, PresentNotSatisfied: critical } }
+        - { header: Message, path: message }
+    - id: phases
+      type: detail
+      title: Phases
+      description: What it went through, the last one last.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.conditions
+      hideWhenEmpty: true
+      fields:
+        - { header: Phase, path: phase, format: status, intents: { Succeeded: good } }
+        - { header: Reason, path: reason }
+        - { header: Message, path: message }
+        - { header: Since, path: lastTransitionTime, format: age }
+  tabs:
+    - id: logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "app=olm-operator" }
+          lines: [{ path: csv, op: eq, value: "{{object.metadata.name}}" }, { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: olm-installplans
+spec:
+  target: { group: operators.coreos.com, resource: installplans }
+  icon: clipboard-list
+  extraColumns:
+    - { header: Status, path: $status, format: status, intents: { Complete: good } }
+    # It prints the first alone, of what one plan installs for every Subscription of its namespace.
+    - { header: CSV, path: "spec.clusterServiceVersionNames[*]" }
+  summary:
+    - { header: Status, path: $status, format: status, intents: { Complete: good } }
+    - { header: Why it fails, path: "status.conditions[type=Installed].message", hideWhenEmpty: true }
+    - { header: Installs, path: "spec.clusterServiceVersionNames[*]", format: mono }
+    - { header: Approval, path: spec.approval }
+    - { header: Approved, path: spec.approved }
+    - { header: For, description: "The Subscriptions it was made for.", path: "metadata.ownerReferences[*].name", hideWhenEmpty: true }
+    - { header: Started, path: status.startTime, format: age, hideWhenEmpty: true }
+  overview:
+    - id: steps
+      type: detail
+      title: Steps
+      description: "Each object it creates or updates, permissions included: what approving it lets in."
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.plan
+      search: true
+      emptyText: None worked out yet.
+      fields:
+        - { header: Kind, path: resource.kind }
+        - { header: Name, path: resource.name, format: mono }
+        - { header: Of, description: "The version it is for.", path: resolving }
+        - { header: Status, path: status, format: status, intents: { Created: good, Present: good, Unknown: neutral, NotPresent: neutral } }
+  tabs:
+    - id: logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "app=catalog-operator" }
+          lines: [{ path: ip, op: eq, value: "{{object.metadata.name}}" }, { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }]
+  actions:
+    - name: approve
+      key: "a"
+      label: Approve
+      icon: circle-check
+      confirm: "OLM installs all it lists: the operators' versions, their types, and the permissions they ask for, across the cluster where they do. It can't be taken back, nor an operator put back to the version before."
+      when:
+        - { path: $status, op: eq, value: RequiresApproval }
+        - { path: spec.approved, op: neq, value: "true" }
+      patch:
+        spec:
+          approved: true
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: olm-catalogsources
+spec:
+  target: { group: operators.coreos.com, resource: catalogsources }
+  icon: package
+  topology:
+    pods: "olm.catalogSource={{object.metadata.name}}"
+  extraColumns:
+    - { header: Status, description: "READY once OLM is connected to the pod that serves it.", path: $status, format: status }
+    - { header: Image, path: spec.image, format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why, path: status.message, hideWhenEmpty: true }
+    - { header: Last connected, path: status.connectionState.lastConnect, format: age, hideWhenEmpty: true }
+    - { header: Name, path: spec.displayName, hideWhenEmpty: true }
+    - { header: Publisher, path: spec.publisher, hideWhenEmpty: true }
+    - { header: Type, path: spec.sourceType }
+    - { header: Image, path: spec.image, format: mono, hideWhenEmpty: true }
+    - { header: Looks for a newer image, description: "How often. Never, unless it says so.", path: spec.updateStrategy.registryPoll.interval, hideWhenEmpty: true }
+    - { header: Address, path: status.connectionState.address, format: mono, hideWhenEmpty: true }
+    - { header: Priority, description: "Of several catalogs with the same operator, the highest is chosen.", path: spec.priority, hideWhenEmpty: true }
+  overview:
+    - id: subscriptions
+      type: table
+      title: Subscriptions
+      description: What is installed from it.
+      colSpan: 12
+      search: true
+      pageSize: 10
+      emptyText: Nothing is installed from it.
+      query:
+        cluster: "{{object.$cluster}}"
+        group: operators.coreos.com
+        version: v1alpha1
+        resource: subscriptions
+        where:
+          - { path: spec.source, op: eq, value: "{{object.metadata.name}}" }
+          - { path: spec.sourceNamespace, op: eq, value: "{{object.metadata.namespace}}" }
+  tabs:
+    - id: logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: "app=catalog-operator" }
+          lines: [{ path: '["catalogsource.name"]', op: eq, value: "{{object.metadata.name}}" }, { path: '["catalogsource.namespace"]', op: eq, value: "{{object.metadata.namespace}}" }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: olm-operatorgroups
+spec:
+  target: { group: operators.coreos.com, resource: operatorgroups }
+  icon: folder
+  extraColumns:
+    - { header: Status, path: $status, format: status }
+    - header: Watches
+      description: The namespaces the operators beside it watch.
+      cases:
+        - { when: [{ path: "status.namespaces[*]", op: exists }], value: "{{status.namespaces}}" }
+        - { when: [{ path: status.lastUpdated, op: exists }], value: Every namespace }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Why, path: "status.conditions[status=True].message", hideWhenEmpty: true }
+    - header: Watches
+      cases:
+        - { when: [{ path: "status.namespaces[*]", op: exists }], value: "{{status.namespaces}}" }
+        - { when: [{ path: status.lastUpdated, op: exists }], value: Every namespace }
+    - { header: Service account, description: "Whose permissions bound those of the operators installed beside it.", path: spec.serviceAccountName, hideWhenEmpty: true }
+  overview:
+    - id: operators
+      type: table
+      title: Operators
+      description: Those installed beside it.
+      colSpan: 12
+      pageSize: 10
+      emptyText: None.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: operators.coreos.com, version: v1alpha1, resource: clusterserviceversions, labelSelector: "!olm.copiedFrom" }

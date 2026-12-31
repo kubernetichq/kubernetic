@@ -217,6 +217,13 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **OpenShift: Routes**, on the Networking page beside Ingresses: the hostname,
   the encryption and the Services each goes to, and why the router refused one.
 - **OpenShift: scale a machine set, pause and resume a machine config pool.**
+- **Operators** (Operator Lifecycle Manager, on every OpenShift): a page with
+  the operators installed, each once however many namespaces it watches, those
+  that failed and why, the upgrades waiting for approval, the subscriptions
+  that can't be resolved and the catalogs that don't answer.
+- **Approve an install plan**, after seeing every object it would create. A
+  Subscription's Topology leads to its install plans, the version installed and
+  what runs it.
 - **A Service's Topology shows what sends it traffic**: the OpenShift Routes,
   Gateway API and Traefik routes and Knative triggers of its namespace that
   name it, beside what manages it.

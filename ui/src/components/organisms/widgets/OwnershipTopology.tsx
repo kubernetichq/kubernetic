@@ -77,8 +77,8 @@ export const DEFAULT_LABELED_TYPES: TreeChildType[] = [
  * listed there, which are all the namespaced ones the cluster serves: what
  * records rather than runs (Events, Endpoints the slices repeat, a
  * StatefulSet's ControllerRevisions, controllers' Leases, policy reports on
- * each object); metrics-server's; the portal's own. Secrets are in, by
- * their metadata alone.
+ * each object); metrics-server's; what OLM's catalogs offer; the portal's
+ * own. Secrets are in, by their metadata alone.
  */
 export const NAMESPACE_SKIPPED: { group: string; resource?: string }[] = [
   { group: "", resource: "events" },
@@ -88,6 +88,8 @@ export const NAMESPACE_SKIPPED: { group: string; resource?: string }[] = [
   { group: "coordination.k8s.io", resource: "leases" },
   { group: "wgpolicyk8s.io" },
   { group: "metrics.k8s.io" },
+  // What Operator Lifecycle Manager's catalogs offer, each package again in every namespace.
+  { group: "packages.operators.coreos.com" },
   { group: "portal.kubernetic.com" },
 ]
 
@@ -106,6 +108,8 @@ const nodeId = (cluster: string, key: string) => `${cluster}/${key}`
 /** A type's `topology`, from its View, with the kind that view targets, and of its `children` those served. */
 interface TypeTopology extends Omit<TopologySpec, "children"> {
   group: string
+  version: string
+  resource: string
   kind: string
   namespaced: boolean
   children: (TopologyChild & { type: ResourceType })[]
@@ -123,12 +127,17 @@ function useTopologies(cluster: string) {
       for (const t of typesOf(v.spec.target, discovery.data)) {
         // A type with a View of its own isn't its group's (`resource: "*"`).
         if (isAnyResource(v.spec.target) && findTargeting(views.views, (x) => x.spec.target, t.group, t.resource) !== v) continue
-        all.push({ ...v.spec.topology, group: t.group, kind: t.kind, namespaced: t.namespaced, children })
+        all.push({ ...v.spec.topology, group: t.group, version: t.version, resource: t.resource, kind: t.kind, namespaced: t.namespaced, children })
       }
     }
     return {
       all,
       of: (group: string, kind: string) => all.find((x) => x.group === group && x.kind === kind),
+      /** What a type's list screen narrows it to (`ViewSpec.labelSelector`), to list it by here too. */
+      narrowed: (t: { group: string; resource: string }) => {
+        const labelSelector = findTargeting(views.views, (v) => v.spec.target, t.group, t.resource)?.spec.labelSelector
+        return labelSelector ? { labelSelector } : {}
+      },
       types: discovery.data,
       error: discovery.error,
       ready: !views.isPending && !discovery.isPending,
@@ -152,6 +161,7 @@ function slimInTopology(t: ResourceType, topologies: TypeTopology[], current: Ty
   const spec = topologies.find((x) => x.group === t.group && x.kind === t.kind)
   if (!spec) return true
   if (spec.resources || spec.selects || spec.sendsTo || spec.hosts?.length) return false
+  if (!spec.children.every((c) => slimPath(c.named, t))) return false
   if (spec.pods && !slimTemplate(spec.pods, t, [], { under: "object" })) return false
   return (spec.badges ?? []).every((b) => slimPath(b.path, t)) && slimWhere(spec.history, t) && slimWhere(spec.finished, t) && (spec.order ?? []).every((s) => slimPath(s.path, t))
 }
@@ -242,6 +252,10 @@ function parentsOf(o: ClusterObject, topologies: TypeTopology[]): { of: TypeTopo
     }),
   )
 }
+
+/** Those of `topologies` whose objects may name `o` as beneath them (`TopologyChild.named`), with the path that does. */
+const namersOf = (o: ClusterObject, topologies: TypeTopology[]) =>
+  topologies.flatMap((of) => of.children.flatMap((c) => (c.named && c.type.kind === o.kind && c.type.group === parseApiVersion(o.apiVersion).group ? [{ of, named: c.named }] : [])))
 
 /** Whether `below` is a type of `above`'s own: of two that name an object as theirs, the nearer to it. */
 const isBeneath = (below: TypeTopology, above: TypeTopology) => above.children.some((c) => !c.holds && c.type.group === below.group && c.type.kind === below.kind)
@@ -337,6 +351,24 @@ function useAnnotatedBy(o: ClusterObject | null, served: ResourceType[] | undefi
 }
 
 /**
+ * What names `o` as beneath it (`TopologyChild.named`: a Subscription its
+ * ClusterServiceVersion), found by listing what may in its namespace: `o`
+ * says nothing of it. `null` looks for nothing; nor is a list the user may
+ * not read a failure.
+ */
+function useNamedBy(o: ClusterObject | null, topologies: TypeTopology[]): { up?: Up; isPending: boolean } {
+  const namers = o ? namersOf(o, topologies) : []
+  const lists = useResourceLists(
+    namers.map(({ of }) => ({ cluster: o!.$cluster, group: of.group, version: of.version, resource: of.resource, ...(of.namespaced && o!.metadata.namespace ? { namespace: o!.metadata.namespace } : {}) })),
+  )
+  const found = namers.flatMap(({ of, named }, i) => (lists[i]?.data?.items ?? []).filter((x) => getPath(x, named) === o!.metadata.name).map((x) => ({ of, x })))[0]
+  return {
+    up: found && { group: found.of.group, kind: found.of.kind, name: found.x.metadata.name, namespace: found.x.metadata.namespace, via: "field" },
+    isPending: lists.some((l) => l.isPending),
+  }
+}
+
+/**
  * Arriving from another object's topology by clicking this one in it: where
  * on the screen this node was.
  */
@@ -367,8 +399,9 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
   const marked = topo.ready ? upOf(source, topo.all) : undefined
   // What applied it comes before what a field of it names, as `upOf` has it of labels: so of an annotation.
   const annotated = useAnnotatedBy(topo.ready && (!marked || marked.via === "field") ? source : null, topo.types)
-  const up = annotated.up ?? marked
-  const ref = annotated.up ? annotated.ref : refOf(marked)
+  const named = useNamedBy(topo.ready && !marked && !annotated.up && !annotated.isPending ? source : null, topo.all)
+  const up = annotated.up ?? marked ?? named.up
+  const ref = annotated.up ? annotated.ref : refOf(marked ?? named.up)
   const parentQuery = useResource(ref)
   const read = readable(up, parentQuery.data)
   const parent = read && annotated.up && !annotated.isIt(read) ? undefined : read
@@ -387,7 +420,7 @@ export function OwnershipTopology({ widget, source }: { widget: TreeWidgetSpec; 
     [grand, parent, skipParent],
   )
 
-  if (!topo.ready || annotated.isPending || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
+  if (!topo.ready || annotated.isPending || named.isPending || (ref && parentQuery.isPending) || (ref2 && grandQuery.isPending)) {
     return <FindingAbove widget={widget} source={source} />
   }
   return <OwnershipTree key={above.map((a) => keyOf(a.object)).join()} widget={widget} current={source} above={above} unread={parent ? undefined : up} anchor={anchor} />
@@ -480,7 +513,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
         const { group, version, resource, namespaced } = c.type
         const label = of === own && current.metadata.name.length <= 63 ? labelOf(c.by) : undefined
         if (!served.some((t) => t.group === group && t.resource === resource)) {
-          childLists.push({ cluster, group, version, resource, ...(namespaced && current.metadata.namespace ? { namespace: current.metadata.namespace } : {}), ...(label ? { labelSelector: `${label}=${current.metadata.name}` } : {}) })
+          childLists.push({ cluster, group, version, resource, ...(namespaced && current.metadata.namespace ? { namespace: current.metadata.namespace } : {}), ...(label ? { labelSelector: `${label}=${current.metadata.name}` } : topo.narrowed(c.type)) })
         }
         if (!c.holds) listChildren(topo.of(group, c.type.kind))
       }
@@ -502,7 +535,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     const insideLists: ListQuery[] = []
     for (const type of inside ? (topo.types ?? []) : []) {
       if (!type.namespaced || hidden.has(type.kind) || NAMESPACE_SKIPPED.some((x) => x.group === type.group && (!x.resource || x.resource === type.resource))) continue
-      insideLists.push({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: inside })
+      insideLists.push({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: inside, ...topo.narrowed(type) })
     }
     // The pods it hosts (a Node's): every pod in the cluster, matched by its `where` here.
     const hostLists: ListQuery[] = own?.hosts?.length ? [{ cluster, group: "", version: "v1", resource: "pods" }] : []
@@ -546,6 +579,18 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
     const named = new Map<string, ClusterObject[]>()
     const held = new Map<string, ClusterObject[]>()
     const push = (m: Map<string, ClusterObject[]>, k: string, o: ClusterObject) => m.set(k, [...(m.get(k) ?? []), o])
+    // What an object names as beneath it (a Subscription its ClusterServiceVersion), unless that has an owner.
+    const namedChildren = new Set<string>()
+    for (const o of live.values()) {
+      const from = topo.of(parseApiVersion(o.apiVersion).group, o.kind)
+      for (const c of from?.children ?? []) {
+        const name = c.named && !hidden.has(c.type.kind) && getPath(o, c.named)
+        const child = typeof name === "string" && name ? live.get(keyFor(c.type.group, c.type.kind, c.type.namespaced ? o.metadata.namespace : undefined, name)) : undefined
+        if (!child || upOf(child, topo.all)) continue
+        push(named, keyOf(o), child)
+        if (below.has(keyOf(o))) namedChildren.add(keyOf(child))
+      }
+    }
     for (const o of live.values()) {
       if (hidden.has(o.kind)) continue
       // By uid too, for live owners: a cluster-scoped one (a mirror pod's Node) isn't in its objects' namespace.
@@ -689,6 +734,7 @@ function OwnershipTree({ widget, current, above, unread, anchor }: { widget: Tre
       if (inside) {
         for (const o of live.values()) {
           if (o.metadata.namespace !== inside || hidden.has(o.kind)) continue
+          if (namedChildren.has(keyOf(o))) continue
           const up = upOf(o, topo.all)
           if (up && ((up.uid && uids.has(up.uid)) || below.has(keyFor(up.group, up.kind, typeOf(up.group, up.kind)?.namespaced === false ? undefined : up.namespace, up.name)))) continue
           const { group: g, version: v } = parseApiVersion(o.apiVersion)

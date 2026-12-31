@@ -100,7 +100,7 @@ export function ViewBuilder({ view, onCreated }: { view: ClusterObject<View>; on
   const type = typesOf(draft.target, discovery.data)[0]
   const namespaced = type?.namespaced ?? true
   useScreenScope({ uses: { cluster: !idp, namespace: !idp && namespaced } })
-  const listQuery = type ? { cluster, group, version: type.version, resource, namespace: namespaced ? scope.namespace || undefined : undefined } : null
+  const listQuery = type ? { cluster, group, version: type.version, resource, namespace: namespaced ? scope.namespace || undefined : undefined, ...(draft.labelSelector ? { labelSelector: draft.labelSelector } : {}) } : null
   const list = useAnyResourceList(listQuery)
   const objects = useMemo(() => (list.data?.items ?? []) as ClusterObject[], [list.data])
   const rows = useNewest(objects, listQuery ?? { cluster }, readsNewest(draft.columns, draft.extraColumns) ? draft.newest : undefined) ?? objects

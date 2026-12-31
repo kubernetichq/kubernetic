@@ -102,6 +102,7 @@ import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHO
 import { CAPI_NS, clusterApiDenial, isClusterApi, settleWorkloadCluster } from "./seed/clusterapi"
 import { brokerStatus, defaultKnative, generationOf, isBroker, isKnative, isKnativeService, isMissingImage, isOfTemplate, isRevision, isTrigger, knativeDenial, knativeServiceStatus, makeRevision, partsOf, revisionDeployment, revisionsOf, revisionStatus, triggerStatus } from "./seed/knative"
 import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
+import { copiesOf, csvStatus, installPlan, isCopiedCsv, isCsv, isInstallPlan, isOlm, isOlmSubscription, subscriptionStatus, succeeded } from "./seed/olm"
 import { defaultRoute, isMachine, isMachineConfigPool, isMachineSet, isOpenShiftRoute, join, machineConfigPoolStatus, MACHINE_NS, machineSetStatus, machinesOf, makeMachine, nodeOfMachine, provision, routeStatus } from "./seed/openshift"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
 import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missingTask, nextOf, noteTasks, refuse, running, setRun, startTask } from "./seed/tekton"
@@ -1624,6 +1625,52 @@ function fakeOpenShift(cluster: string, q: RangeQuery): PromMatrix {
   )
 }
 
+// ------------------------------------------------------- Operator Lifecycle Manager
+
+/** Carries out a plan once it is approved: the new version beside the old, which goes once the new one runs. */
+function reconcileOlm(cluster: string, obj: K8sObject) {
+  if (!isInstallPlan(obj)) return
+  schedule(1000, () => {
+    const plan = liveOf(cluster, obj)
+    if (!plan?.spec?.approved || plan.status?.phase !== "RequiresApproval") return
+    const subs = () => all(cluster, "Subscription", plan.metadata.namespace).filter((s) => isOlmSubscription(s) && plan.metadata.ownerReferences?.some((r) => r.uid === s.metadata.uid))
+    const settle = (o: K8sObject, status: K8sObject["status"]) => {
+      o.status = status
+      bump(o)
+    }
+    settle(plan, { ...plan.status, phase: "Installing", startTime: new Date().toISOString() })
+    for (const s of subs()) settle(s, subscriptionStatus(s, "Installing"))
+    schedule(3000, () => {
+      if (!liveOf(cluster, plan)) return
+      const made = installPlan(ctxFor(cluster), plan)
+      if (!made) return
+      const at = new Date().toISOString()
+      const old = subs().flatMap((s) => all(cluster, "ClusterServiceVersion", s.metadata.namespace).filter((c) => isCsv(c) && !isCopiedCsv(c) && c.metadata.name === s.status?.installedCSV))
+      if (old[0]) made.csv.spec.replaces = old[0].metadata.name
+      put(cluster, made.csv)
+      settle(plan, { ...plan.status, phase: "Complete", conditions: [{ type: "Installed", status: "True", lastTransitionTime: at, lastUpdateTime: at }], plan: plan.status.plan.map((p: object) => ({ ...p, status: "Created" })) })
+      for (const c of old) settle(c, { ...c.status, ...csvStatus("Replacing", "BeingReplaced", `being replaced by csv: ${made.csv.metadata.name}`, at, c.status.conditions) })
+      schedule(5000, () => {
+        for (const c of old) cascadeDelete(cluster, c)
+        if (!liveOf(cluster, made.csv)) return
+        for (const o of made.runs) put(cluster, o)
+        settle(made.csv, succeeded(made.csv))
+        for (const o of copiesOf(ctxFor(cluster), made.csv, all(cluster, "Namespace").map((n) => n.metadata.name))) put(cluster, o)
+        for (const s of subs()) settle(s, subscriptionStatus(s, "done"))
+      })
+    })
+  })
+}
+
+/** OLM's own metrics: how many of what it installs, or connects to, isn't well, each since it last changed. */
+function fakeOlm(cluster: string, q: RangeQuery): PromMatrix {
+  const inNamespace = labelMatcher(q.query, "namespace") ?? (() => true)
+  const csvs = all(cluster, "ClusterServiceVersion").filter((o) => isCsv(o) && !isCopiedCsv(o))
+  if (!csvs.length) return { resultType: "matrix", result: [] }
+  const wrong = csvs.filter((o) => inNamespace(o.metadata.namespace!) && o.status?.phase !== "Succeeded")
+  return countSeries(q, (t) => wrong.filter((o) => t >= Date.parse(o.status.lastTransitionTime) / 1000).length)
+}
+
 /** What a ScaledObject's CRD schema and KEDA's admission webhook reject. */
 function admitKeda(cluster: string, obj: K8sObject) {
   if (!isKeda(obj) || obj.kind !== "ScaledObject") return
@@ -2917,7 +2964,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isStrimzi(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isOlm(o) || isStrimzi(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -3114,6 +3161,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isLonghorn(obj)) return reconcileLonghorn(cluster, obj)
   if (isClusterApi(obj)) return syncClusterApi(cluster)
   if (reconcileOpenShift(cluster, obj)) return
+  if (isOlm(obj)) return reconcileOlm(cluster, obj)
   noteKnative(cluster, obj)
   if (isKnativeService(obj)) return reconcileKnativeService(cluster, obj)
   if (isKnative(obj)) return
@@ -3232,6 +3280,8 @@ function cascadeDelete(cluster: string, obj: K8sObject) {
     const set = all(cluster, "MachineSet").find((s) => isMachineSet(s) && obj.metadata.ownerReferences?.some((r) => r.uid === s.metadata.uid))
     if (set) reconcileMachineSet(cluster, set)
   }
+  // The copies in other namespaces go with it.
+  if (isCsv(obj) && !isCopiedCsv(obj)) for (const o of all(cluster, obj.kind)) if (o.metadata.name === obj.metadata.name && o.metadata.labels?.["olm.copiedFrom"] === obj.metadata.namespace) drop(cluster, o)
   if (isMachine(obj) || isOpenShiftRoute(obj)) schedule(600, () => refreshOpenShift(cluster))
   // Its constraints go with their kind, which Gatekeeper takes away with the template.
   if (isConstraintTemplate(obj)) for (const o of constraintsOf(cluster)) if (o.kind.toLowerCase() === obj.metadata.name) drop(cluster, o)
@@ -4596,6 +4646,7 @@ export const fakeServer = {
       if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
       if (/\bcapi_/.test(q.query)) return fakeClusterApi(cluster, q)
       if (/\b(cluster_operator|mco|mapi|haproxy)_/.test(q.query)) return fakeOpenShift(cluster, q)
+      if (/\bcsv_succeeded\b/.test(q.query)) return fakeOlm(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)

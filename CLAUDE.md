@@ -639,7 +639,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   their parent too; the nearest wins, a Postgres backup's schedule before its
   cluster. `newest` shows the newest five of what replaces what came before,
   the older stacked behind; `holds` is what it keeps without managing, a
-  storage location's backups). A type whose controller makes other custom
+  storage location's backups; `named` is the other way round, the path in the
+  parent to the name of the one it names, a Subscription's
+  `status.installedCSV`, whose own topology finds the parent by listing its
+  type in the namespace). A type whose controller makes other custom
   resources names them there, or its topology says it manages nothing; check
   in the controller's source what links them. Only its
   own namespace, where it applies what it labels and where what it lists is
@@ -835,6 +838,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`{{start}}/{{end}}`), `cron` (in words on hover) and `nextRun` (none while
   the object is paused or not valid); a form's cron field says
   `format: cron`, never a pattern of its own.
+  A view's `labelSelector` narrows its type's list screen, on the API server,
+  and what a Namespace's Topology lists of it: an operator's version without
+  the copies OLM makes in every namespace (`!olm.copiedFrom`). A Page's query
+  says its own.
   A view's `sort` is the column its tables are sorted by at first (backups,
   the newest first), until the viewer sorts by another.
   The menu's "Add a column" lists the keys of the rows' labels and
