@@ -6,6 +6,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ## [Unreleased]
 
+## [5.2.0] - 2026-12-31
+
 ### Added
 
 - **Flux: reconcile with source.** On a Kustomization, a Helm release or a Helm
@@ -426,6 +428,7 @@ came before it, unannounced; this entry covers them too.
   is the same binary as the CLI and the server, in your system's webview.
   One version covers the apps, the CLI and the image.
 
-[Unreleased]: https://github.com/kubernetichq/kubernetic/compare/v5.1.1...HEAD
+[Unreleased]: https://github.com/kubernetichq/kubernetic/compare/v5.2.0...HEAD
+[5.2.0]: https://github.com/kubernetichq/kubernetic/compare/v5.1.1...v5.2.0
 [5.1.1]: https://github.com/kubernetichq/kubernetic/compare/v5.1.0...v5.1.1
 [5.1.0]: https://github.com/kubernetichq/kubernetic/releases/tag/v5.1.0
