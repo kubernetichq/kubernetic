@@ -767,10 +767,11 @@ spec:
     - id: controls
       type: detail
       title: Controls
-      description: All it asks for, and the checks that tell.
+      description: All it asks for, the most severe first, and the checks that tell.
       colSpan: 12
       source: "{{object}}"
       rows: spec.compliance.controls
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
       search: true
       hideWhenEmpty: true
       fields:
