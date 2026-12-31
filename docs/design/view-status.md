@@ -33,7 +33,7 @@ topology's node shows. `displayStatus` (`ui/src/lib/k8s.ts`) works it out:
    and `Established` conditions.
 
 The word's color is apart from it (`ui/src/lib/status.ts`): one list of words
-for every type, good, warning and critical. A new type's words are added there
+for every type, sorted into good, info, warning and critical. A new type's words are added there
 too, and a word can mean only one thing, whatever the type. A `status` column
 can override it (`intents`), one column at a time.
 
@@ -115,7 +115,7 @@ relations, or bound what an action may write, which is part of the
 |---|---|---|
 | **A. Leave status in code** | Nothing to build; typed | Users can't say a type's status; every integration changes the core |
 | **B. More operators** (`gt`, `anyOf`, `sum`, `contains`…) | One language; the Studio's rows still work | Ours to design, document and check; each type asks for one more. It ends as an expression language written in YAML |
-| **C. CEL for everything**, in place of templates and conditions | One language, and a standard one | Longer for 99% of what is written; Forms can't be edited from it; every Page, View and Form users wrote breaks |
+| **C. CEL for everything**, in place of templates and conditions | One language, and a standard one | Longer wherever a field may be missing; Forms can't be edited from it; every Page, View and Form users wrote breaks |
 | **D. CEL where conditions fall short** (recommended) | A standard for the hard rules, the rest as it is | One more notation, and a dependency |
 | **E. JSONata or jq** | Good at reshaping data | Turing-complete; not what Kubernetes users know from its API |
 | **F. Lua, Starlark or JavaScript** | Says anything | Programs written by whoever edits Views, run in every viewer's browser: a sandbox to keep |
