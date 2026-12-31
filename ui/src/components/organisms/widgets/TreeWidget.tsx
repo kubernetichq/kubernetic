@@ -1,7 +1,7 @@
 import { useMemo } from "react"
 import { useDiscovery, useResourceLists } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
-import type { Column, TreeChildType, TreeWidget as TreeWidgetSpec } from "@/api/idp"
+import type { TreeChildType, TreeWidget as TreeWidgetSpec } from "@/api/idp"
 import type { ClusterObject, ListQuery, ResourceType } from "@/api/types"
 import { iconForKind } from "@/components/atoms/DynamicIcon"
 import { EmptyState } from "@/components/atoms/EmptyState"
@@ -11,13 +11,11 @@ import { useFillHeight } from "@/hooks/use-fill-height"
 import { parseApiVersion } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { paths } from "@/lib/routing"
-import { intentOf } from "@/lib/status"
 import { clusterAt } from "@/lib/topology"
-import { columnText } from "../CellValue"
 import { useDetailsPanel, usePanelRow, usePanelShowing } from "../detailsPanel"
 import { OwnershipTopology } from "./OwnershipTopology"
 import { useBound } from "./pageState"
-import { byKindThenName, liveBadge, parseEntries } from "./treeNodes"
+import { badgesOf, byKindThenName, liveBadge, parseEntries } from "./treeNodes"
 import { WaitingForInput, WidgetFrame } from "./WidgetFrame"
 
 /** What a controller typically creates beneath the objects it is given. */
@@ -29,14 +27,6 @@ export const DEFAULT_TREE_CHILDREN: TreeChildType[] = [
 ]
 
 const ownerKey = (kind: string, namespace: string | undefined, name: string) => `${kind}|${namespace ?? ""}|${name}`
-
-function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
-  return (columns ?? []).flatMap((c) => {
-    const value = columnText(c, obj)
-    if (!value) return []
-    return [{ label: c.header, value, intent: c.format === "status" ? intentOf(value, c.intents) : undefined }]
-  })
-}
 
 /** Shows what an object manages as a graph: see `TreeWidget` in `api/idp.ts`. */
 export function TreeWidget({ widget }: { widget: TreeWidgetSpec }) {

@@ -2,17 +2,24 @@ import { useDiscovery, useResourceLists } from "@/api/hooks"
 import { IDP_GROUP, type TopologySpec } from "@/api/idp"
 import type { ClusterObject, K8sObject, ListQuery, ObjectRef, OwnerReference } from "@/api/types"
 import { parseApiVersion, selectorToString } from "@/lib/k8s"
+import { getPath } from "@/lib/path"
 import { renderTopology } from "@/lib/topology"
 
 export const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
 export const waitingOf = (pod: K8sObject, container: string | undefined) => pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.waiting
-/** The container of these pods to show first: the first one to end in an error, else the first. */
+/** The container kubectl picks when none is named: the one the pod's annotation says, else its first. */
+export const defaultContainer = (pod: K8sObject): string | undefined => {
+  const named = pod.metadata.annotations?.["kubectl.kubernetes.io/default-container"]
+  const containers = containersOf(pod)
+  return named && containers.includes(named) ? named : containers[0]
+}
+/** The container of these pods to show first: one that ended in an error (the pod's default, if it did), else the default of the first. */
 export const startContainer = (pods: K8sObject[]): string | undefined => {
   for (const p of pods) {
-    const failed = containersOf(p).find((c) => p.status?.containerStatuses?.find((s: { name: string }) => s.name === c)?.state?.terminated?.exitCode)
-    if (failed) return failed
+    const failed = containersOf(p).filter((c) => p.status?.containerStatuses?.find((s: { name: string }) => s.name === c)?.state?.terminated?.exitCode)
+    if (failed.length) return failed.find((c) => c === defaultContainer(p)) ?? failed[0]
   }
-  return pods[0] && containersOf(pods[0])[0]
+  return pods[0] && defaultContainer(pods[0])
 }
 export const hasFailed = (pods: K8sObject[]) => pods.some((p) => p.status?.phase === "Failed")
 export const podRef = (p: ClusterObject): ObjectRef => ({ cluster: p.$cluster, group: "", version: "v1", resource: "pods", namespace: p.metadata.namespace, name: p.metadata.name })
@@ -177,6 +184,14 @@ function workloadOf(pod: K8sObject, byUid: Map<string, K8sObject>): Pick<PodGrou
   return { key: ref.uid, kind: ref.kind, name: ref.name }
 }
 
+/** What a pod runs of its object, by the path its view says; without the object's own name before it, which every one has. */
+function stepOf(pod: K8sObject, obj: K8sObject, { by, kind }: NonNullable<TopologySpec["podGroups"]>): Pick<PodGroup, "key" | "kind" | "name"> | undefined {
+  const value = getPath(pod, by)
+  if (typeof value !== "string" || !value) return undefined
+  const own = value.startsWith(obj.metadata.name) ? value.slice(obj.metadata.name.length).replace(/^\./, "") : value
+  return { key: value, kind, name: own || value }
+}
+
 /** The pods an object runs, one group per template, for its Logs tab; `topology` is its view's. */
 export function usePodSets(obj: ClusterObject | undefined, topology?: TopologySpec): PodSets {
   const source = obj ? sourceOf(obj, topology) : null
@@ -197,12 +212,14 @@ export function usePodSets(obj: ClusterObject | undefined, topology?: TopologySp
     // Pods of objects of its own type's group beneath it (a Tekton PipelineRun's TaskRuns) are each of those: they run different things.
     const ref = controllerOf(pod)
     const beneath = !!ref && ref.uid !== obj.metadata.uid && parseApiVersion(ref.apiVersion).group === parseApiVersion(obj.apiVersion).group && !WORKLOADS.has(`${parseApiVersion(ref.apiVersion).group}/${ref.kind}`)
-    const w = single && !beneath ? { key: obj.metadata.uid ?? obj.metadata.name, kind: obj.kind, name: obj.metadata.name } : workloadOf(pod, byUid)
+    const step = topology?.podGroups && stepOf(pod, obj, topology.podGroups)
+    const w = step ?? (single && !beneath ? { key: obj.metadata.uid ?? obj.metadata.name, kind: obj.kind, name: obj.metadata.name } : workloadOf(pod, byUid))
     const g = groups.get(w.key) ?? { ...w, pods: [] }
     g.pods.push(pod)
     groups.set(w.key, g)
   }
-  const sorted = [...groups.values()].sort((a, b) => a.name.localeCompare(b.name))
+  const begun = (g: PodGroup) => g.pods.map((p) => p.metadata.creationTimestamp ?? "").sort()[0]
+  const sorted = [...groups.values()].sort((a, b) => (topology?.podGroups && begun(a).localeCompare(begun(b))) || a.name.localeCompare(b.name))
   for (const g of sorted) g.pods.sort((a, b) => a.metadata.name.localeCompare(b.metadata.name))
 
   const loading = results.some((r) => r.isPending)

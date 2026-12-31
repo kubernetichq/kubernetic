@@ -1,7 +1,7 @@
 // Cron expressions as Kubernetes' controllers read them (robfig/cron's
 // standard five fields and `@daily`, `@every 6h`): whether one is valid, what
 // it says in words, and when it next runs. In UTC, where controllers run
-// unless told otherwise; one that names another zone gives no next run.
+// unless told otherwise, or in the zone it names or is given.
 
 const ALIASES: Record<string, string> = {
   "@yearly": "0 0 1 1 *",
@@ -89,10 +89,40 @@ export function cronError(expression: string): string | undefined {
 
 const DAY_MS = 86_400_000
 
-/** When it next runs after `from` (ms since the epoch); undefined where that can't be told: not valid, another zone's, `@every` (it counts from the last run), or never. */
-export function nextRun(expression: string, from = Date.now()): number | undefined {
+/** What a clock in `zone` shows at `at`, as if it were UTC's. */
+function wallClock(at: number, zone: string): number {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone: zone, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }).formatToParts(at)
+  const of = (type: string) => Number(parts.find((p) => p.type === type)?.value)
+  return Date.UTC(of("year"), of("month") - 1, of("day"), of("hour"), of("minute"), of("second"))
+}
+
+/** When a clock in `zone` shows `wall`; undefined for a time it skips, as the clocks go forward. */
+function atWallClock(wall: number, zone: string): number | undefined {
+  let at = wall
+  for (let i = 0; i < 2; i++) at += wall - wallClock(at, zone)
+  return wallClock(at, zone) === wall ? at : undefined
+}
+
+/** When it next runs after `from` (ms since the epoch), in `zone` unless it names its own; undefined where that can't be told: not valid, a zone nobody knows, `@every` (it counts from the last run), or never. */
+export function nextRun(expression: string, from = Date.now(), zone?: string): number | undefined {
   const cron = read(expression)
-  if (typeof cron === "string" || (cron.zone && !/^(Etc\/)?UTC$/i.test(cron.zone))) return undefined
+  if (typeof cron === "string") return undefined
+  const inZone = cron.zone ?? zone
+  if (!inZone || /^(Etc\/)?UTC$/i.test(inZone)) return nextOf(cron, from)
+  try {
+    let wall: number | undefined = wallClock(from, inZone)
+    // A time the clocks skip isn't run at: the one after it is.
+    for (let i = 0; i < 100 && wall !== undefined; i++) {
+      wall = nextOf(cron, wall)
+      const at = wall === undefined ? undefined : atWallClock(wall, inZone)
+      if (at !== undefined) return at
+    }
+  } catch {
+    // No zone of that name.
+  }
+}
+
+function nextOf(cron: Cron, from: number): number | undefined {
   const [minutes, hours, days, months, weekdays] = cron.allowed
   // Both days given, either will do; one left open (`*`, `*/2`), both must hold.
   const open = (i: number) => /^[*?]/.test(cron.fields[i])
@@ -114,8 +144,8 @@ export function nextRun(expression: string, from = Date.now()): number | undefin
 const two = (n: number) => String(n).padStart(2, "0")
 const list = (items: string[]) => (items.length < 2 ? (items[0] ?? "") : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`)
 
-/** What it says in words: "Every day at 01:00", "Every 6 hours"; undefined for one with no short way to say it. */
-export function cronText(expression: string): string | undefined {
+/** What it says in words: "Every day at 01:00", "Every 6 hours"; undefined for one with no short way to say it. `inZone`: the time zone it is in, unless it names its own. */
+export function cronText(expression: string, inZone?: string): string | undefined {
   const every = EVERY.exec(expression.trim())
   if (every) return `Every ${every[1]}, from when it last ran`
   const cron = read(expression)
@@ -128,7 +158,8 @@ export function cronText(expression: string): string | undefined {
     return step > 1 && of % step === 0 ? step : undefined
   }
   const anyDate = day === "*" && month === "*" && weekday === "*"
-  const zone = cron.zone ? `, ${cron.zone} time` : ""
+  const named = cron.zone ?? inZone
+  const zone = named ? `, ${named} time` : ""
   if (anyDate && hour === "*") {
     if (minute === "*") return "Every minute"
     if (stepOf(minute, 60)) return `Every ${stepOf(minute, 60)} minutes`

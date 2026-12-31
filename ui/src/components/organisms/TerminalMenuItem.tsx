@@ -13,7 +13,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu"
 import { can } from "@/lib/access"
-import { containersOf, podRef, waitingOf, type PodGroup, type PodSets } from "./usePodSets"
+import { containersOf, defaultContainer, podRef, waitingOf, type PodGroup, type PodSets } from "./usePodSets"
 
 /** Bash where the image has it, else sh; as `kubectl exec -it … -- sh` users type by hand. */
 export const SHELL = ["/bin/sh", "-c", "command -v bash >/dev/null && exec bash || exec sh"]
@@ -22,13 +22,6 @@ export const SHELL = ["/bin/sh", "-c", "command -v bash >/dev/null && exec bash 
 export const execTarget = (cluster: string, namespace: string | undefined) => ({ cluster, group: "", resource: "pods/exec", namespace, namespaced: true })
 
 const isRunning = (pod: ClusterObject, container: string) => !!pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.running
-
-/** What `kubectl exec` picks without `-c`: the annotated default, else the first. */
-const defaultContainer = (pod: ClusterObject): string | undefined => {
-  const named = pod.metadata.annotations?.["kubectl.kubernetes.io/default-container"]
-  const containers = containersOf(pod)
-  return named && containers.includes(named) ? named : containers[0]
-}
 
 /** Why a container can't be attached to, or nothing when it can. */
 const blocked = (pod: ClusterObject, container: string) => (isRunning(pod, container) ? undefined : (waitingOf(pod, container)?.reason ?? "Not running"))

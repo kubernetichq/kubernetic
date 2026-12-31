@@ -70,6 +70,7 @@ it).
 | 38 | AWS Load Balancer Controller | `elbv2.k8s.aws` | TargetGroupBinding, IngressClassParams | EKS | Not yet |
 | 39 | Linkerd | `linkerd.io`, `policy.linkerd.io` | ServiceProfile, Server, AuthorizationPolicy | Helm | Not yet |
 | 40 | Kong | `configuration.konghq.com` | KongPlugin, KongConsumer, KongIngress | Helm | Not yet |
+| 41 | Argo Workflows | `argoproj.io` | Workflow, CronWorkflow, WorkflowTemplate, ClusterWorkflowTemplate, WorkflowEventBinding | Helm; Kubeflow Pipelines | **Covered** (`argo-workflows` Page) |
 
 ¹ `route.openshift.io` is served by OpenShift's own API server, not a CRD,
 but it is the OpenShift type everyone uses, so it rides with the rest.

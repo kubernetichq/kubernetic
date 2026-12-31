@@ -53,7 +53,8 @@ export function defaultColumns(type: ResourceType | undefined, opts: { showClust
     : (opts.table ?? []).filter((c) => c.format !== "name" && c.name !== "Name").map((c) => (c.name === "Age" ? AGE : tableColumn(c)))
   if (!own.some((c) => !c.priority && !isAge(c))) cols.push({ header: "Status", path: "$status", format: "status" })
   cols.push(...own)
-  if (!own.some(isAge)) cols.push(AGE)
+  // One it prints itself may count from something else (an Argo Workflow's, from when it started).
+  if (!own.some((c) => c.header === AGE.header)) cols.push(AGE)
   return cols
 }
 

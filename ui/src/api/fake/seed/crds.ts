@@ -168,6 +168,22 @@ export const ROLLOUTS_CRDS = [
   crd("argoproj.io", "v1alpha1", "Experiment", "experiments", "Namespaced", { shortNames: ["exp"], columns: analysisColumns }),
 ]
 
+/** Argo Workflows', in the same group: its Workflow's Age is since it started. */
+export const ARGO_WORKFLOWS_CRDS = [
+  crd("argoproj.io", "v1alpha1", "Workflow", "workflows", "Namespaced", {
+    shortNames: ["wf"],
+    columns: [
+      { name: "Status", type: "string", jsonPath: ".status.phase" },
+      { name: "Age", type: "date", jsonPath: ".status.startedAt" },
+      { name: "Message", type: "string", jsonPath: ".status.message" },
+    ],
+  }),
+  crd("argoproj.io", "v1alpha1", "CronWorkflow", "cronworkflows", "Namespaced", { shortNames: ["cwf", "cronwf"] }),
+  crd("argoproj.io", "v1alpha1", "WorkflowTemplate", "workflowtemplates", "Namespaced", { shortNames: ["wftmpl"] }),
+  crd("argoproj.io", "v1alpha1", "ClusterWorkflowTemplate", "clusterworkflowtemplates", "Cluster", { shortNames: ["clusterwftmpl", "cwft"] }),
+  crd("argoproj.io", "v1alpha1", "WorkflowEventBinding", "workfloweventbindings", "Namespaced", { shortNames: ["wfeb"] }),
+]
+
 const tektonRun: PrinterColumn[] = [
   { name: "Succeeded", type: "string", jsonPath: '.status.conditions[?(@.type=="Succeeded")].status' },
   { name: "Reason", type: "string", jsonPath: '.status.conditions[?(@.type=="Succeeded")].reason' },

@@ -805,6 +805,24 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   so name only `metadata`, `$cells` and a `$status` its cells say; for showing
   only, as `$related` is. A status that is another object's opens it: its
   `status` column says whose with `ref`, as a link's does.
+- **Steps an object lists in its own status** (an Argo Workflow's
+  `status.nodes`) are its Topology's, in place of its pods, by its view's
+  `topology.steps` (`lib/stepGraph.ts`): `path` to them, `next` the ones each
+  leads to, `through` those that only group others and aren't drawn, `by` a
+  pod's path to its step's ID. On its own topology alone: beneath another
+  object it shows its pods, or a list of its type would come whole. Never a
+  second graph of them on the Overview. Whose pods are each a step say so in
+  the topology's `podGroups` (`by` a path of the pod's to the step's name): the
+  Logs tab groups by it. A pod's log opens on its
+  `kubectl.kubernetes.io/default-container`.
+- A manifest's or a patch's map is made of a list by `$each` with a `$key`
+  (Resume, which ends each step that waits), and a map spread with `"..."`
+  leaves out the keys `$without` names (a workflow's own labels, submitted
+  again).
+- A schedule's time zone is the column's `zone`, a template; its value may be
+  several schedules, and `nextRun` is the first of them.
+- Argo Workflows' `retry` is its server's own (it rewrites the steps and deletes
+  their pods): don't imitate it by a patch.
 - The Logs tab groups the pods beneath an object by what runs them where that is
   of the object's own API group (a PipelineRun's TaskRuns), and opens on the
   container that ended in an error.

@@ -1,8 +1,9 @@
-import type { TreeWidget as TreeWidgetSpec } from "@/api/idp"
+import type { Column, TreeWidget as TreeWidgetSpec } from "@/api/idp"
 import type { ClusterObject } from "@/api/types"
 import type { GraphBadge, GraphNode } from "@/components/molecules/ResourceGraph"
-import { displayStatus, parseApiVersion } from "@/lib/k8s"
+import { displayStatus, formatDuration, parseApiVersion } from "@/lib/k8s"
 import { intentOf } from "@/lib/status"
+import { columnText } from "../CellValue"
 
 /** An entry in an object's list of the resources it manages, once parsed. */
 export interface ResourceEntry {
@@ -37,6 +38,16 @@ export function parseEntries(at: unknown, format: TreeWidgetSpec["entries"]): Re
 export function liveBadge(o: ClusterObject): GraphBadge[] {
   const status = displayStatus(o)
   return status ? [{ label: "Status", value: status, intent: intentOf(status, o.kind === "ReplicaSet" ? { ScaledDown: "neutral" } : undefined) }] : []
+}
+
+/** Fields of an entry or a step, as badges: those with nothing left out. */
+export function badgesOf(columns: Column[] | undefined, obj: unknown): GraphBadge[] {
+  return (columns ?? []).flatMap((c) => {
+    const text = columnText(c, obj)
+    if (!text) return []
+    const value = c.format === "duration" ? formatDuration(Number(text) * 1000) : text
+    return [{ label: c.header, value, intent: c.format === "status" ? intentOf(value, c.intents) : undefined }]
+  })
 }
 
 export const byKindThenName = (a: GraphNode, b: GraphNode) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)

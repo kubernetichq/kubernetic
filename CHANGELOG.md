@@ -169,6 +169,17 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Tekton: start, run again, cancel.** Start a pipeline with a form that asks
   for its own parameters and workspaces, run one again as it was, or cancel a
   run, letting its `finally` tasks run or not.
+- **Argo Workflows**: a page with the workflows in progress, the latest
+  failures, the schedules with their next and last run, each template with how
+  its last workflow went, and how many end well or fail over time. A workflow
+  shows why a step failed, its steps as a graph on its Topology, and the logs of
+  each, opening on the one that failed.
+- **Argo Workflows: submit, submit again, suspend, resume, stop, terminate.**
+  Submit from a template with a form that asks for its own parameters, and
+  approve a step that waits. Run a cron workflow now, suspend it or resume it,
+  and create one with a form.
+- A schedule in a time zone of its own says when it next runs there, and one
+  with several schedules says the first of them.
 - A View's action can open a Form with fields filled in from the object, a
   Form's list can be made of what another object lists, and a View's columns
   can read the newest object of another type (a pipeline's last run).

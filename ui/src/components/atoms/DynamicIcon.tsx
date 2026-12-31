@@ -5,13 +5,13 @@ import {
   Settings, Shield, ShieldAlert, ShieldCheck, ShoppingCart, Sparkles, TriangleAlert, Waypoints, Bell, Package, Send, Webhook, Workflow,
   Archive, UserRound, FileKey, ClipboardList, ShieldEllipsis, Vault, KeySquare, CloudUpload, ScrollText, FileCheck, ShieldOff, Blocks, SquareFunction, Cylinder,
   Flame, Siren, Radar, BellRing, Route, Gauge, ChartLine, SquareTerminal, MemoryStick, Star,
-  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, LockKeyhole, LockKeyholeOpen, Syringe, Telescope, RadioTower, Stethoscope, Funnel, Inbox, type LucideIcon,
+  Camera, Hexagon, Sailboat, ListOrdered, BrickWall, Split, IdCard, Plug, Zap, CloudDownload, GitCommitHorizontal, Trash2, LockKeyhole, LockKeyholeOpen, Syringe, Telescope, RadioTower, Stethoscope, Funnel, Inbox, OctagonX, type LucideIcon,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 
 /** Icons CRs may reference by name (Pages, Views, Forms, actions). */
 export const ICONS: Record<string, LucideIcon> = {
-  activity: Activity, ban: Ban, box: Box, boxes: Boxes, "circle-check": CircleCheck, "circle-help": CircleHelp, "circle-play": CirclePlay,
+  activity: Activity, ban: Ban, "octagon-x": OctagonX, box: Box, boxes: Boxes, "circle-check": CircleCheck, "circle-help": CircleHelp, "circle-play": CirclePlay,
   clock: Clock, cloud: Cloud, compass: Compass, container: Container, cpu: Cpu, "credit-card": CreditCard, database: Database,
   "file-code": FileCode, folder: Folder, "git-branch": GitBranch, "git-compare": GitCompare,
   "git-pull-request": GitPullRequest, globe: Globe, "hard-drive": HardDrive, "heart-crack": HeartCrack,
@@ -76,6 +76,7 @@ const KIND_ICONS: Record<string, string> = {
   CiliumNetworkPolicy: "brick-wall", CiliumClusterwideNetworkPolicy: "brick-wall", CiliumEndpoint: "plug", CiliumNode: "server",
   CiliumIdentity: "id-card", CiliumLoadBalancerIPPool: "network",
   VirtualService: "route", DestinationRule: "split", ServiceEntry: "globe", Sidecar: "box", PeerAuthentication: "shield-check",
+  Workflow: "play", CronWorkflow: "clock", WorkflowTemplate: "workflow", ClusterWorkflowTemplate: "workflow", WorkflowEventBinding: "webhook",
   Pipeline: "workflow", PipelineRun: "play", Task: "clipboard-list", TaskRun: "square-terminal", StepAction: "square-function", CustomRun: "play",
   Machine: "server", MachineSet: "layers", MachineDeployment: "layers", MachinePool: "boxes", MachineHealthCheck: "stethoscope", MachineDrainRule: "list-ordered",
   ClusterClass: "clipboard-list", KubeadmControlPlane: "server-cog", KubeadmConfig: "file-code",

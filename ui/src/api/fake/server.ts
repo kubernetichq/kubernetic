@@ -105,6 +105,7 @@ import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool,
 import { copiesOf, csvStatus, installPlan, isCopiedCsv, isCsv, isInstallPlan, isOlm, isOlmSubscription, subscriptionStatus, succeeded } from "./seed/olm"
 import { defaultRoute, isMachine, isMachineConfigPool, isMachineSet, isOpenShiftRoute, join, machineConfigPoolStatus, MACHINE_NS, machineSetStatus, machinesOf, makeMachine, nodeOfMachine, provision, routeStatus } from "./seed/openshift"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
+import { advance as advanceSteps, endStep, isArgoWorkflows, isWorkflow, isWorkflowOver, refuseWorkflow, specOf, stepPod, stepTakes } from "./seed/argoWorkflows"
 import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missingTask, nextOf, noteTasks, refuse, running, setRun, startTask } from "./seed/tekton"
 import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
@@ -2751,6 +2752,90 @@ function fakeTekton(cluster: string, q: RangeQuery): PromMatrix {
   return matrix(statuses.flatMap((status) => seriesOf(q, { status }, (t) => (count(status)(t) ? took(`${cluster}/${status}`, status === "failed" ? 88 : 185)(t) : undefined))))
 }
 
+// ------------------------------------------------------------------ Argo Workflows
+
+/** Its controller, for a workflow made, stopped, held or let go on; nothing for the rest of its kinds. */
+function reconcileWorkflow(cluster: string, obj: K8sObject) {
+  if (!isWorkflow(obj)) return
+  if (!obj.status) {
+    const ref = obj.spec.workflowTemplateRef
+    if (ref) obj.metadata.labels = { ...obj.metadata.labels, [`workflows.argoproj.io/${ref.clusterScope ? "cluster-workflow-template" : "workflow-template"}`]: ref.name }
+  }
+  if (!isWorkflowOver(obj)) schedule(400, () => advanceWorkflow(cluster, obj))
+}
+
+/** Takes a workflow a step on. Each it starts ends well after a few seconds: nothing the demo starts is made to fail. */
+function advanceWorkflow(cluster: string, obj: K8sObject) {
+  const wf = liveOf(cluster, obj)
+  if (!wf || isWorkflowOver(wf)) return
+  const now = new Date().toISOString()
+  const say = (type: "Normal" | "Warning", reason: string, message: string) => put(cluster, makeEvent(ctxFor(cluster), wf, type, reason, message, { ageMs: 0, source: "workflow-controller" }))
+  const spec = specOf(wf, (kind, name) => all(cluster, kind, kind === "WorkflowTemplate" ? wf.metadata.namespace : undefined).find((o) => isArgoWorkflows(o) && o.metadata.name === name))
+  if (!spec?.templates) {
+    const ref = wf.spec.workflowTemplateRef
+    const type = ref?.clusterScope ? "clusterworkflowtemplates" : "workflowtemplates"
+    refuseWorkflow(wf, now, ref ? `${type}.argoproj.io "${ref.name}" not found` : "spec.templates is required")
+    bump(wf)
+    return say("Warning", "WorkflowFailed", String(wf.status!.message))
+  }
+  if (!wf.status?.phase) say("Normal", "WorkflowRunning", "Workflow Running")
+  const podOf = (id: string) => ownedBy(cluster, "Pod", wf).find((p) => p.metadata.annotations?.["workflows.argoproj.io/node-id"] === id)
+  const was = new Set(Object.values(wf.status?.nodes ?? {}).flatMap((n) => ((n as { phase: string }).phase === "Running" ? [(n as { id: string }).id] : [])))
+  const started = advanceSteps(wf, spec, now)
+  // Those it ended itself, told to stop: their pods end too.
+  for (const id of was) {
+    const pod = podOf(id)
+    if (wf.status!.nodes[id].phase !== "Failed" || !pod) continue
+    endStep(wf, wf.status!.nodes[id], pod, now, 143)
+    bump(pod)
+  }
+  for (const node of started) {
+    const pod = stepPod(ctxFor(cluster), wf, spec, node, 0)
+    put(cluster, pod)
+    schedule(stepTakes(node.templateName), () => {
+      const live = liveOf(cluster, wf)
+      const at = live?.status?.nodes?.[node.id]
+      const p = liveOf(cluster, pod)
+      if (!live || at?.phase !== "Running") return
+      endStep(live, at, p, new Date().toISOString())
+      if (p) bump(p)
+      advanceWorkflow(cluster, live)
+    })
+  }
+  bump(wf)
+  if (isWorkflowOver(wf)) say(wf.status!.phase === "Succeeded" ? "Normal" : "Warning", `Workflow${wf.status!.phase}`, wf.status!.message ?? "Workflow completed")
+}
+
+/** What its controller counts: the workflows that ended, by how, and how long those of each template took. */
+function fakeArgoWorkflows(cluster: string, q: RangeQuery): PromMatrix {
+  const matcher = (label: string) => labelMatcher(q.query, label) ?? (() => true)
+  const [inNs, named, asked] = [matcher("exported_namespace"), matcher("name"), matcher("phase")]
+  const matrix = (result: PromMatrix["result"]): PromMatrix => ({ resultType: "matrix", result })
+  const scheduled = q.query.includes("cronworkflows_triggered")
+  const templates = ["WorkflowTemplate", "ClusterWorkflowTemplate", "CronWorkflow"].filter((k) => (k === "CronWorkflow") === scheduled).flatMap((k) => all(cluster, k)).filter((o) => isArgoWorkflows(o) && (!o.metadata.namespace || inNs(o.metadata.namespace)) && named(o.metadata.name))
+  if (!templates.length) return matrix([])
+  const by = /sum by \((\w+)\)/.exec(q.query)?.[1]
+  /** One a few hours, one in six of them failing. */
+  const EVERY = 3 * 3600
+  const ran = (o: K8sObject, t: number, phase?: string) => {
+    const from = Math.max(t - Math.max(q.step, 300), Date.parse(o.metadata.creationTimestamp!) / 1000)
+    let n = 0
+    for (let i = Math.floor(from / EVERY); i * EVERY <= t; i++) {
+      const r = rng(`${cluster}/${o.metadata.namespace}/${o.metadata.name}/${i}`)
+      const at = (i + r.next()) * EVERY
+      if (at > from && at <= t && (!phase || (r.next() < 1 / 6) === (phase === "Failed"))) n++
+    }
+    return n
+  }
+  const took = (o: K8sObject) => (t: number) => (ran(o, t) ? 190 * (0.9 + rng(`${o.metadata.uid}/${Math.floor(t / q.step)}`).next() * 0.2) : undefined)
+  if (q.query.includes("runtime_sum")) return matrix(templates.flatMap((o) => seriesOf(q, by ? { name: o.metadata.name } : {}, took(o))))
+  const phases = ["Succeeded", "Failed"].filter(asked)
+  const count = (phase?: string) => (t: number) => templates.reduce((n, o) => n + ran(o, t, phase), 0)
+  if (scheduled) return matrix(seriesOf(q, {}, count()))
+  if (by) return matrix(phases.flatMap((phase) => seriesOf(q, { phase }, count(phase))))
+  return matrix(seriesOf(q, {}, (t) => phases.reduce((n, p) => n + count(p)(t), 0)))
+}
+
 // ------------------------------------------------------------------ Crossplane
 
 const xrdsOf = (cluster: string) => all(cluster, "CompositeResourceDefinition")
@@ -2993,7 +3078,7 @@ function notifyMonitoring(cluster: string, obj: K8sObject) {
 }
 
 /** What controllers write about in their logs (see `fakeLogs`). */
-const isLogged = (o: K8sObject) => isFlux(o) || isOlm(o) || isStrimzi(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isCollector(o)
+const isLogged = (o: K8sObject) => isFlux(o) || isOlm(o) || isStrimzi(o) || isLonghorn(o) || isVelero(o) || isArgo(o) || isKarpenter(o) || isSealedSecret(o) || isConstraint(o) || isArgoRollouts(o) || isPipelineRun(o) || isTaskRun(o) || isArgoWorkflows(o) || isCollector(o)
 
 const veleroObjectsOf = (cluster: string, kind: string, ns?: string) => all(cluster, kind, ns).filter(isVelero)
 
@@ -3204,6 +3289,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (obj.kind === "Deployment" || obj.kind === "StatefulSet" || obj.kind === "Secret") retryKeda(cluster)
   if (isConstraint(obj) || isConstraintTemplate(obj)) return reconcileGatekeeper(cluster, obj)
   if (isTekton(obj)) return reconcileTekton(cluster, obj)
+  if (isArgoWorkflows(obj)) return reconcileWorkflow(cluster, obj)
   if (isRollout(obj)) reconcileRollout(cluster, obj)
   else if (isAnalysisRun(obj) || isExperiment(obj)) return terminateAnalysis(cluster, obj)
   if (constraintsOf(cluster).length) auditGatekeeper(cluster)
@@ -3232,6 +3318,7 @@ function reconcile(cluster: string, obj: K8sObject) {
 function onCreate(cluster: string, obj: K8sObject) {
   if (isCnpg(obj)) return onCreateCnpg(cluster, obj)
   if (isTekton(obj)) return reconcileTekton(cluster, obj)
+  if (isArgoWorkflows(obj)) return reconcileWorkflow(cluster, obj)
   if (isPgo(obj)) return onCreatePgo(cluster, obj)
   if (isVelero(obj)) return onCreateVelero(cluster, obj)
   if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
@@ -4668,6 +4755,7 @@ export const fakeServer = {
       if (q.query.includes("certmanager_certificate_ready_status")) return fakeConditionCount(cluster, "cert-manager.io", "Certificate", "condition", q)
       if (q.query.includes("externalsecret_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "ExternalSecret", "status", q)
       if (q.query.includes("secretstore_status_condition")) return fakeConditionCount(cluster, "external-secrets.io", "SecretStore", "status", q)
+      if (q.query.includes("argo_workflows_")) return fakeArgoWorkflows(cluster, q)
       if (q.query.includes("tekton_pipelines_controller_")) return fakeTekton(cluster, q)
       if (/\b(rollout_info|analysis_run_info)/.test(q.query)) return fakeRollouts(cluster, q)
       if (/\bkn_(revision|eventing)_/.test(q.query)) return fakeKnative(cluster, q)

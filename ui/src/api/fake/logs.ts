@@ -5,6 +5,7 @@ import { rng, type Rng } from "./rand"
 import { gatekeeperLogLine } from "./seed/gatekeeper"
 import { collectorCrashLines, collectorLogLine, isCollectorImage } from "./seed/opentelemetry"
 import { karpenterLogLine } from "./seed/karpenter"
+import { argoStepLogLine, argoStepLogs, argoWorkflowsLogLine, isStepPod } from "./seed/argoWorkflows"
 import { rolloutsLogLine } from "./seed/rollouts"
 import { sealedSecretsLogLine } from "./seed/sealedSecrets"
 import { stepLogLine, stepLogs, tektonLogLine } from "./seed/tekton"
@@ -31,6 +32,7 @@ export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObjec
   const ts = (i: number) => times[i]
 
   if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogs(pod, container)
+  if (isStepPod(pod)) return argoStepLogs(pod, container)
   if (waiting === "ImagePullBackOff" || waiting === "ContainerCreating") return []
   if (waiting === "CrashLoopBackOff") {
     const why = isCollectorImage(image) && collectorCrashLines(pod, reconciled, ts(0))
@@ -64,6 +66,8 @@ export function logLine(pod: K8sObject, container: string, image: string, r: Rng
   if (image.startsWith("quay.io/strimzi/operator:")) return strimziLogLine(container, reconciled, r, at)
   if (isVeleroServer(container, image)) return veleroLogLine(reconciled, r, at)
   if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogLine(container, r, at)
+  if (isStepPod(pod)) return argoStepLogLine(pod, container, r, at)
+  if (container === "workflow-controller") return argoWorkflowsLogLine(reconciled, r, at)
   if (container === "tekton-pipelines-controller") return tektonLogLine(reconciled, r, at)
   if (container === "karpenter") return karpenterLogLine(reconciled, r, at)
   if (image.includes("sealed-secrets")) return sealedSecretsLogLine(reconciled, r, at)

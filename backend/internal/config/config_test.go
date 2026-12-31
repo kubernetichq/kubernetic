@@ -73,7 +73,7 @@ func TestParseDefaults(t *testing.T) {
 
 // Run locally, actions may create Jobs, CNPG Backups and what Velero is asked by: a CronJob's Run now, a
 // ScheduledBackup's Back up now, a Velero Schedule's, and a Velero Backup's Restore, Delete with its data and
-// Download log.
+// Download log; a Tekton run again, and an Argo Workflow again or a CronWorkflow's Run now.
 func TestParseDefaultCreatableKinds(t *testing.T) {
 	c, err := Parse(nil)
 	if err != nil {
@@ -88,6 +88,7 @@ func TestParseDefaultCreatableKinds(t *testing.T) {
 		{Group: "velero.io", Kind: "DownloadRequest"},
 		{Group: "tekton.dev", Kind: "PipelineRun"},
 		{Group: "tekton.dev", Kind: "TaskRun"},
+		{Group: "argoproj.io", Kind: "Workflow"},
 		{Group: "longhorn.io", Kind: "Snapshot"},
 		{Group: "longhorn.io", Kind: "Backup"},
 	}

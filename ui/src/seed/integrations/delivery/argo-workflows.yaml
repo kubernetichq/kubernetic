@@ -1,0 +1,877 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: argo-workflows
+spec:
+  title: Argo Workflows
+  description: The workflows running now, those that failed last, and what is on a schedule.
+  icon: workflow
+  requires:
+    - { group: argoproj.io, resource: workflows }
+  widgets:
+    - id: running
+      type: stat
+      title: In progress
+      description: Running now, waiting to, or held until someone resumes them.
+      colSpan: 4
+      icon: play
+      selectable: true
+      intentWhenNonZero: info
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+      where: [{ path: 'metadata.labels["workflows.argoproj.io/completed"]', op: neq, value: "true" }]
+    - id: failed
+      type: stat
+      title: Failed
+      description: Of the workflows Argo still has, those that failed, ended in an error, or were stopped.
+      colSpan: 4
+      icon: triangle-alert
+      selectable: true
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+      where: [{ path: status.phase, op: in, value: [Failed, Error] }]
+      trend:
+        title: Failed workflows over time
+        query: 'round(sum(increase(argo_workflows_total_count{phase=~"Failed|Error",exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum(increase(argo_workflows_total_count{phase=~"Failed|Error",exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])))'
+    - id: succeeded
+      type: stat
+      title: Succeeded
+      description: Of the workflows Argo still has.
+      colSpan: 4
+      icon: circle-check
+      selectable: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+      where: [{ path: status.phase, op: eq, value: Succeeded }]
+      trend:
+        title: Successful workflows over time
+        query: 'round(sum(increase(argo_workflows_total_count{phase="Succeeded",exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum(increase(argo_workflows_total_count{phase="Succeeded",exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])))'
+    - id: in-progress
+      type: table
+      title: In progress
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [resume, suspend, stop, terminate]
+      emptyText: No workflow is running.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workflows, where: [{ path: 'metadata.labels["workflows.argoproj.io/completed"]', op: neq, value: "true" }] }
+    - id: failures
+      type: table
+      title: Latest failures
+      description: The newest first. Open one for the step that failed, and why.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      actions: [resubmit, delete]
+      emptyText: No workflow failed.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workflows, where: [{ path: status.phase, op: in, value: [Failed, Error] }] }
+    - id: schedules
+      type: table
+      title: Schedules
+      description: What Argo submits by itself, and how the last one went.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 6
+      actions: [run, resume, suspend, edit, delete]
+      emptyText: Nothing is on a schedule here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: cronworkflows }
+    - id: templates
+      type: table
+      title: Templates
+      description: Each with how the last workflow submitted from it went, those used last first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [submit, edit, delete]
+      emptyText: No workflow templates here.
+      order: [{ path: $newest.run.metadata.creationTimestamp, descending: true }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workflowtemplates }
+    - id: cluster-templates
+      type: table
+      title: Cluster templates
+      description: Those every namespace may submit from.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      hideWhenEmpty: true
+      actions: [submit, edit, delete]
+      query: { cluster: "{{scope.cluster}}", group: argoproj.io, version: v1alpha1, resource: clusterworkflowtemplates }
+    - id: workflows
+      type: table
+      title: Workflows
+      description: Every one Argo still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      create: true
+      pageSize: 8
+      actions: [resubmit, resume, suspend, stop, terminate, delete]
+      filterBy: [running, failed, succeeded]
+      emptyText: No workflow has run here.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+    - id: runs-over-time
+      type: timeseries
+      title: Workflows that ended
+      description: By how they ended.
+      colSpan: 6
+      unit: number
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'round(sum by (phase) (increase(argo_workflows_total_count{phase=~"Succeeded|Failed|Error",exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (phase) (increase(argo_workflows_total_count{phase=~"Succeeded|Failed|Error",exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])))'
+          legend: "{{metric.phase}} · {{metric.$cluster}}"
+    - id: duration-over-time
+      type: timeseries
+      title: Duration
+      description: "How long a workflow of each template took, on average."
+      colSpan: 6
+      unit: seconds
+      hideWhenUnmonitored: true
+      cluster: "{{scope.cluster}}"
+      series:
+        - query: 'sum by (name) (increase(argo_workflows_workflowtemplate_runtime_sum{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (name) (increase(argo_workflows_workflowtemplate_runtime_count{exported_namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) or sum by (name) (increase(argo_workflows_workflowtemplate_runtime_sum{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}])) / sum by (name) (increase(argo_workflows_workflowtemplate_runtime_count{exported_namespace="",namespace=~"{{scope.namespace ?? ''.+''}}"}[{{range.rate}}]))'
+          legend: "{{metric.name}} · {{metric.$cluster}}"
+    - id: event-bindings
+      type: table
+      title: Event bindings
+      description: The events sent to Argo's server that submit a workflow.
+      colSpan: 12
+      rowClick: details
+      pageSize: 5
+      hideWhenEmpty: true
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: argoproj.io, version: v1alpha1, resource: workfloweventbindings }
+    - id: pods
+      type: table
+      title: Controller
+      description: What runs the workflows and keeps the schedules.
+      colSpan: 12
+      rowClick: details
+      pageSize: 3
+      emptyText: No pods labelled app=workflow-controller, as Argo's manifests and its chart label them.
+      query: { cluster: "{{scope.cluster}}", labelSelector: app=workflow-controller, group: "", version: v1, resource: pods }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-workflows
+spec:
+  target: { group: argoproj.io, resource: workflows }
+  icon: play
+  sort: { column: Age, descending: true }
+  topology:
+    pods: "workflows.argoproj.io/workflow={{object.metadata.name}}"
+    # Each runs a step of its own, which Argo names on it.
+    podGroups: { by: 'metadata.annotations["workflows.argoproj.io/node-name"]', kind: Step }
+    steps:
+      path: status.nodes
+      next: children
+      name: displayName
+      kind: type
+      through: [Steps, StepGroup, DAG, TaskGroup, Retry]
+      icons: { Suspend: hourglass, HTTP: globe, Skipped: ban, Plugin: plug }
+      by: 'metadata.annotations["workflows.argoproj.io/node-id"]'
+      badges:
+        - { header: Status, path: phase, format: status }
+        - { header: Duration, template: "{{startedAt}}/{{finishedAt}}", format: duration }
+    order: [{ path: $status, first: [Running] }, { path: metadata.creationTimestamp, descending: true }]
+  extraColumns:
+    - { header: Status, description: "Its phase, or Suspended while it, or a step of it, waits to be resumed.", path: $status, format: status }
+    - { header: Template, path: spec.workflowTemplateRef.name, format: link, ref: 'metadata.labels["workflows.argoproj.io/workflow-template"]', refType: { group: argoproj.io, kind: WorkflowTemplate } }
+    - { header: Progress, description: "The steps that ended, of those known so far.", path: status.progress, format: mono }
+    - { header: Duration, description: "Once it is over.", template: "{{status.startedAt}}/{{status.finishedAt}}", format: duration, align: right }
+    - { header: Schedule, path: 'metadata.labels["workflows.argoproj.io/cron-workflow"]', format: link, ref: 'metadata.labels["workflows.argoproj.io/cron-workflow"]', refType: { group: argoproj.io, kind: CronWorkflow }, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: status.message, hideWhenEmpty: true }
+    - { header: Progress, path: status.progress, format: mono, hideWhenEmpty: true }
+    - { header: Template, path: 'metadata.labels["workflows.argoproj.io/workflow-template"]', format: link, ref: 'metadata.labels["workflows.argoproj.io/workflow-template"]', refType: { group: argoproj.io, kind: WorkflowTemplate }, hideWhenEmpty: true }
+    - { header: Cluster template, path: 'metadata.labels["workflows.argoproj.io/cluster-workflow-template"]', format: link, ref: 'metadata.labels["workflows.argoproj.io/cluster-workflow-template"]', refType: { group: argoproj.io, kind: ClusterWorkflowTemplate }, hideWhenEmpty: true }
+    - { header: Schedule, path: 'metadata.labels["workflows.argoproj.io/cron-workflow"]', format: link, ref: 'metadata.labels["workflows.argoproj.io/cron-workflow"]', refType: { group: argoproj.io, kind: CronWorkflow }, hideWhenEmpty: true }
+    - { header: Submitted again from, path: 'metadata.labels["workflows.argoproj.io/resubmitted-from-workflow"]', format: link, ref: 'metadata.labels["workflows.argoproj.io/resubmitted-from-workflow"]', refType: { group: argoproj.io, kind: Workflow }, hideWhenEmpty: true }
+    - { header: Started, path: status.startedAt, format: age }
+    - { header: Duration, template: "{{status.startedAt}}/{{status.finishedAt}}", format: duration, hideWhenEmpty: true }
+    - { header: Service account, path: spec.serviceAccountName, format: link, ref: spec.serviceAccountName, refType: { group: "", kind: ServiceAccount }, hideWhenEmpty: true }
+  overview:
+    - id: steps
+      type: detail
+      title: What each step did
+      description: In the order they started, with why one failed.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.nodes
+      where: [{ path: value.type, op: notin, value: [Steps, StepGroup, DAG, TaskGroup, Retry] }]
+      order: [{ path: value.startedAt }, { path: value.displayName }]
+      hideWhenEmpty: true
+      fields:
+        - { header: Step, path: value.displayName, format: mono }
+        - { header: Status, path: value.phase, format: status }
+        - { header: Message, path: value.message }
+        - { header: Template, path: value.templateName, format: mono }
+        - { header: Started, path: value.startedAt, format: age }
+        - { header: Duration, template: "{{value.startedAt}}/{{value.finishedAt}}", format: duration, align: right }
+    - id: parameters
+      type: detail
+      title: Parameters
+      description: What it was given. The rest are its template's defaults.
+      colSpan: 6
+      source: "{{object}}"
+      rows: spec.arguments.parameters
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+    - id: outputs
+      type: detail
+      title: Results
+      description: What it left for others to read.
+      colSpan: 6
+      source: "{{object}}"
+      rows: status.outputs.parameters
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: cpu
+          type: timeseries
+          title: CPU
+          description: "Cores used, per pod, one for each step"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: cpu
+          series:
+            - query: 'sum by (pod) (rate(container_cpu_usage_seconds_total{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"}[{{range.rate}}]))'
+              legend: "{{metric.pod}}"
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "workflows.argoproj.io/workflow={{object.metadata.name}}", group: "", version: v1, resource: pods }
+        - id: memory
+          type: timeseries
+          title: Memory
+          description: "Working set, per pod, one for each step"
+          colSpan: 6
+          cluster: "{{object.$cluster}}"
+          unit: bytes
+          series:
+            - query: 'sum by (pod) (container_memory_working_set_bytes{namespace="{{object.metadata.namespace}}",pod=~"{{pods}}",container!="",container!="POD"})'
+              legend: "{{metric.pod}}"
+          pods: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "workflows.argoproj.io/workflow={{object.metadata.name}}", group: "", version: v1, resource: pods }
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app=workflow-controller }
+          lines: [{ path: workflow, op: eq, value: "{{object.metadata.name}}" }, { path: namespace, op: eq, value: "{{object.metadata.namespace}}" }]
+  actions:
+    # As `argo resubmit`: a new workflow of its spec. `argo retry`, which goes on from the step that
+    # failed, is Argo's server's own: it rewrites the steps and deletes their pods.
+    - name: resubmit
+      key: "r"
+      label: Submit again
+      icon: rotate-ccw
+      confirm: "Starts a new workflow like it, from its first step, with the same parameters."
+      create:
+        apiVersion: argoproj.io/v1alpha1
+        kind: Workflow
+        metadata:
+          generateName: "{{spec.workflowTemplateRef.name ?? metadata.name}}-"
+          labels:
+            "...": "{{metadata.labels}}"
+            $without: [workflows.argoproj.io/phase, workflows.argoproj.io/completed, workflows.argoproj.io/workflow-archiving-status, workflows.argoproj.io/creator, workflows.argoproj.io/creator-email, workflows.argoproj.io/creator-preferred-username]
+            workflows.argoproj.io/resubmitted-from-workflow: "{{metadata.name}}"
+          ownerReferences: "{{metadata.ownerReferences}}"
+        spec:
+          "...": "{{spec}}"
+          $without: [shutdown, suspend]
+    # As `argo resume`: a step that waits is told it is done, and it goes on.
+    - name: resume
+      key: "y"
+      label: Resume
+      icon: play
+      confirm: "Goes on from where it waits. A step that waits for a value to be given keeps waiting for it."
+      when: [{ path: $status, op: eq, value: Suspended }]
+      patch:
+        spec: { suspend: null }
+        status:
+          nodes:
+            $each: "{{status.nodes[*]}}"
+            $key: "{{item.id}}"
+            $when: [{ path: item.type, op: eq, value: Suspend }, { path: item.phase, op: eq, value: Running }, { path: "item.outputs.parameters[*].valueFrom.supplied", op: missing }]
+            phase: Succeeded
+            finishedAt: "{{now}}"
+    - name: suspend
+      key: "u"
+      label: Suspend
+      icon: pause
+      confirm: "Starts no more steps until it is resumed. Those running go on to their end."
+      when: [{ path: $status, op: in, value: [Pending, Running] }]
+      patch: { spec: { suspend: true } }
+    - name: stop
+      key: "x"
+      label: Stop
+      icon: ban
+      destructive: true
+      confirm: "Ends the steps that are running and starts no more, but for its exit handler, to clean up. It ends as Failed."
+      when: [{ path: $status, op: in, value: [Pending, Running, Suspended] }, { path: spec.shutdown, op: missing }]
+      patch: { spec: { shutdown: Stop } }
+    - name: terminate
+      label: Terminate
+      icon: octagon-x
+      destructive: true
+      confirm: "Ends it at once. Its exit handler doesn't run, so nothing is cleaned up. It ends as Failed."
+      when: [{ path: $status, op: in, value: [Pending, Running, Suspended] }, { path: spec.shutdown, op: neq, value: Terminate }]
+      patch: { spec: { shutdown: Terminate } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-cronworkflows
+spec:
+  target: { group: argoproj.io, resource: cronworkflows }
+  icon: clock
+  newest:
+    - { name: run, group: argoproj.io, version: v1alpha1, resource: workflows, by: 'metadata.labels["workflows.argoproj.io/cron-workflow"]' }
+  topology:
+    children:
+      - { group: argoproj.io, resource: workflows, newest: metadata.creationTimestamp }
+  extraColumns:
+    - { header: Schedule, path: "spec.schedules[*]", format: cron, zone: spec.timezone }
+    - { header: Next, description: "When it next runs.", path: "spec.schedules[*]", format: nextRun, zone: spec.timezone }
+    - { header: Last run, description: "How its newest workflow is going, or went.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow } }
+    - { header: Last, description: "When it last ran on schedule.", path: status.lastScheduledTime, format: age }
+    - { header: Time zone, template: "{{spec.timezone ?? 'UTC'}}", priority: 1 }
+    - { header: Template, path: spec.workflowSpec.workflowTemplateRef.name, format: mono, priority: 1 }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Message, path: "status.conditions[*].message", hideWhenEmpty: true }
+    - { header: Schedule, path: "spec.schedules[*]", format: cron, zone: spec.timezone }
+    - { header: Time zone, template: "{{spec.timezone ?? 'UTC'}}" }
+    - { header: Next run, path: "spec.schedules[*]", format: nextRun, zone: spec.timezone }
+    - { header: Last run, path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow }, hideWhenEmpty: true }
+    - { header: Last on schedule, path: status.lastScheduledTime, format: age, hideWhenEmpty: true }
+    - { header: Template, path: spec.workflowSpec.workflowTemplateRef.name, format: link, ref: spec.workflowSpec.workflowTemplateRef.name, refType: { group: argoproj.io, kind: WorkflowTemplate }, hideWhenEmpty: true }
+    - header: While one still runs
+      cases:
+        - { when: [{ path: spec.concurrencyPolicy, op: eq, value: Forbid }], value: The next is skipped }
+        - { when: [{ path: spec.concurrencyPolicy, op: eq, value: Replace }], value: The next takes its place }
+        - { value: The next runs beside it }
+    - { header: Only when, path: spec.when, format: mono, hideWhenEmpty: true }
+    - { header: Stops for good when, path: spec.stopStrategy.expression, format: mono, hideWhenEmpty: true }
+    - { header: Went, description: "Of all it ever started.", template: "{{status.succeeded ?? 0}} succeeded, {{status.failed ?? 0}} failed" }
+    - { header: Keeps, template: "{{spec.successfulJobsHistoryLimit ?? 3}} successful, {{spec.failedJobsHistoryLimit ?? 1}} failed" }
+  overview:
+    - id: runs
+      type: table
+      title: Workflows
+      description: Those it started that Argo still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [resubmit, resume, suspend, stop, terminate, delete]
+      emptyText: It hasn't run yet, or its workflows were deleted.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "workflows.argoproj.io/cron-workflow={{object.metadata.name}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+    - id: parameters
+      type: detail
+      title: Parameters
+      description: What it gives each workflow.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.workflowSpec.arguments.parameters
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Value, path: value, format: mono }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: runs
+          type: timeseries
+          title: Runs
+          description: "How many workflows it started, on schedule"
+          colSpan: 12
+          unit: number
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'round(sum(increase(argo_workflows_cronworkflows_triggered_total{name="{{object.metadata.name}}",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) or sum(increase(argo_workflows_cronworkflows_triggered_total{name="{{object.metadata.name}}",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}])))'
+              legend: Started
+    - id: controller-logs
+      label: Controller logs
+      placement: afterOverview
+      widgets:
+        - id: logs
+          type: logs
+          colSpan: 12
+          fill: true
+          query: { cluster: "{{object.$cluster}}", group: "", version: v1, resource: pods, labelSelector: app=workflow-controller }
+          lines: [{ path: cronWorkflow, op: eq, value: "{{object.metadata.namespace}}/{{object.metadata.name}}" }]
+  actions:
+    # As `argo submit --from cronwf/<name>`: one of its runs, whether or not it is suspended.
+    - name: run
+      key: "r"
+      label: Run now
+      icon: circle-play
+      confirm: "Starts one of its workflows now, beside those on schedule."
+      create:
+        apiVersion: argoproj.io/v1alpha1
+        kind: Workflow
+        metadata:
+          generateName: "{{metadata.name}}-"
+          labels:
+            "...": "{{spec.workflowMetadata.labels}}"
+            workflows.argoproj.io/cron-workflow: "{{metadata.name}}"
+          annotations: "{{spec.workflowMetadata.annotations}}"
+          ownerReferences:
+            - { apiVersion: argoproj.io/v1alpha1, kind: CronWorkflow, name: "{{metadata.name}}", uid: "{{metadata.uid}}", controller: true, blockOwnerDeletion: true }
+        spec: "{{spec.workflowSpec}}"
+    - name: suspend
+      key: "u"
+      label: Suspend
+      icon: pause
+      confirm: "It starts no more workflows until it is resumed. One that is running goes on."
+      when: [{ path: spec.suspend, op: neq, value: true }]
+      patch: { spec: { suspend: true } }
+    - name: resume
+      key: "y"
+      label: Resume
+      icon: play
+      confirm: "It runs on schedule again."
+      when: [{ path: spec.suspend, op: eq, value: true }]
+      patch: { spec: { suspend: false } }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-workflowtemplates
+spec:
+  target: { group: argoproj.io, resource: workflowtemplates }
+  icon: workflow
+  newest:
+    - { name: run, group: argoproj.io, version: v1alpha1, resource: workflows, by: 'metadata.labels["workflows.argoproj.io/workflow-template"]' }
+  topology:
+    children:
+      - { group: argoproj.io, resource: workflows, by: 'metadata.labels["workflows.argoproj.io/workflow-template"]', newest: metadata.creationTimestamp }
+  # Its CRD prints only its name and age.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Last run, description: "How the newest workflow submitted from it is going, or went.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow } }
+    - { header: Started, description: "When its newest workflow was created.", path: $newest.run.metadata.creationTimestamp, format: age }
+    - { header: Run, description: "Its newest workflow.", path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow }, priority: 1 }
+    - { header: Templates, description: "The steps it is made of, and those other workflows may use.", path: "spec.templates[*].name", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Last run, path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow } }
+    - { header: Run, path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow }, hideWhenEmpty: true }
+    - { header: Started, path: $newest.run.metadata.creationTimestamp, format: age, hideWhenEmpty: true }
+    - { header: Description, path: 'metadata.annotations["workflows.argoproj.io/description"]', hideWhenEmpty: true }
+    - { header: Starts at, description: "The template a workflow of it begins with. With none, it is a library: others use its templates.", path: spec.entrypoint, format: mono, hideWhenEmpty: true }
+    - { header: On exit, description: "What runs last, however the rest went.", path: spec.onExit, format: mono, hideWhenEmpty: true }
+    - { header: Service account, path: spec.serviceAccountName, format: link, ref: spec.serviceAccountName, refType: { group: "", kind: ServiceAccount }, hideWhenEmpty: true }
+  overview:
+    - id: runs
+      type: table
+      title: Workflows
+      description: Those submitted from it that Argo still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [resubmit, resume, suspend, stop, terminate, delete]
+      emptyText: Nothing was submitted from it yet, or its workflows were deleted.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "workflows.argoproj.io/workflow-template={{object.metadata.name}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+    - id: parameters
+      type: detail
+      title: Parameters
+      description: What it takes when it is submitted.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.arguments.parameters
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Default, template: "{{value ?? default ?? ''}}", format: mono }
+        - { header: One of, path: "enum[*]", format: mono }
+        - { header: Description, path: description }
+    - id: templates
+      type: detail
+      title: Templates
+      description: What it is made of.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.templates
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: Runs
+          cases:
+            - { when: [{ path: container, op: exists }], value: "{{container.image}}" }
+            - { when: [{ path: script, op: exists }], value: "A script in {{script.image}}" }
+            - { when: [{ path: containerSet, op: exists }], value: Several containers of one pod }
+            - { when: [{ path: dag, op: exists }], value: "Tasks, each after those it depends on" }
+            - { when: [{ path: steps, op: exists }], value: "Steps, one after another" }
+            - { when: [{ path: resource, op: exists }], value: "Kubernetes: {{resource.action}} an object" }
+            - { when: [{ path: suspend, op: exists }], value: "Waits {{suspend.duration ?? 'to be resumed'}}" }
+            - { when: [{ path: http, op: exists }], value: "{{http.method ?? 'GET'}} {{http.url}}" }
+            - { when: [{ path: data, op: exists }], value: Reads a list of files }
+            - { when: [{ path: plugin, op: exists }], value: A plugin }
+        - { header: Of, description: "The tasks or steps it runs, in the order written.", path: "dag.tasks[*].name", format: mono }
+        - { header: Takes, path: "inputs.parameters[*].name", format: mono }
+        - { header: Gives, path: "outputs.parameters[*].name", format: mono }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: runs
+          type: timeseries
+          title: Workflows
+          description: "How many ended, by how"
+          colSpan: 6
+          unit: number
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'round(sum by (phase) (increase(argo_workflows_workflowtemplate_triggered_total{name="{{object.metadata.name}}",cluster_scope="false",phase=~"Succeeded|Failed|Error",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) or sum by (phase) (increase(argo_workflows_workflowtemplate_triggered_total{name="{{object.metadata.name}}",cluster_scope="false",phase=~"Succeeded|Failed|Error",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}])))'
+              legend: "{{metric.phase}}"
+        - id: duration
+          type: timeseries
+          title: Duration
+          description: "How long a workflow of it took, on average"
+          colSpan: 6
+          unit: seconds
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'sum(increase(argo_workflows_workflowtemplate_runtime_sum{name="{{object.metadata.name}}",cluster_scope="false",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) / sum(increase(argo_workflows_workflowtemplate_runtime_count{name="{{object.metadata.name}}",cluster_scope="false",exported_namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) or sum(increase(argo_workflows_workflowtemplate_runtime_sum{name="{{object.metadata.name}}",cluster_scope="false",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}])) / sum(increase(argo_workflows_workflowtemplate_runtime_count{name="{{object.metadata.name}}",cluster_scope="false",exported_namespace="",namespace="{{object.metadata.namespace}}"}[{{range.rate}}]))'
+              legend: Duration
+  actions:
+    - name: submit
+      key: "r"
+      label: Submit
+      icon: play
+      when: [{ path: spec.entrypoint, op: exists }]
+      form:
+        name: argo-workflow
+        values: { cluster: "{{$cluster}}", namespace: "{{metadata.namespace}}", from: Workflow template, template: "{{metadata.name}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-clusterworkflowtemplates
+spec:
+  target: { group: argoproj.io, resource: clusterworkflowtemplates }
+  icon: workflow
+  newest:
+    - { name: run, group: argoproj.io, version: v1alpha1, resource: workflows, by: 'metadata.labels["workflows.argoproj.io/cluster-workflow-template"]' }
+  topology:
+    children:
+      - { group: argoproj.io, resource: workflows, by: 'metadata.labels["workflows.argoproj.io/cluster-workflow-template"]', newest: metadata.creationTimestamp }
+  # Its CRD prints only its name and age.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Last run, description: "How the newest workflow submitted from it is going, or went.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow } }
+    - { header: Started, description: "When its newest workflow was created.", path: $newest.run.metadata.creationTimestamp, format: age }
+    - { header: Run, description: "Its newest workflow.", path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow }, priority: 1 }
+    - { header: Templates, description: "The steps it is made of, and those other workflows may use.", path: "spec.templates[*].name", format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: Last run, path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow } }
+    - { header: Run, path: $newest.run.metadata.name, format: link, ref: $newest.run.metadata, refType: { group: argoproj.io, kind: Workflow }, hideWhenEmpty: true }
+    - { header: Started, path: $newest.run.metadata.creationTimestamp, format: age, hideWhenEmpty: true }
+    - { header: Description, path: 'metadata.annotations["workflows.argoproj.io/description"]', hideWhenEmpty: true }
+    - { header: Starts at, description: "The template a workflow of it begins with. With none, it is a library: others use its templates.", path: spec.entrypoint, format: mono, hideWhenEmpty: true }
+    - { header: On exit, description: "What runs last, however the rest went.", path: spec.onExit, format: mono, hideWhenEmpty: true }
+    - { header: Service account, path: spec.serviceAccountName, format: link, ref: spec.serviceAccountName, refType: { group: "", kind: ServiceAccount }, hideWhenEmpty: true }
+  overview:
+    - id: runs
+      type: table
+      title: Workflows
+      description: Those submitted from it that Argo still has, the newest first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      actions: [resubmit, resume, suspend, stop, terminate, delete]
+      emptyText: Nothing was submitted from it yet, or its workflows were deleted.
+      query: { cluster: "{{object.$cluster}}", labelSelector: "workflows.argoproj.io/cluster-workflow-template={{object.metadata.name}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+    - id: parameters
+      type: detail
+      title: Parameters
+      description: What it takes when it is submitted.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.arguments.parameters
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Default, template: "{{value ?? default ?? ''}}", format: mono }
+        - { header: One of, path: "enum[*]", format: mono }
+        - { header: Description, path: description }
+    - id: templates
+      type: detail
+      title: Templates
+      description: What it is made of.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.templates
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: Runs
+          cases:
+            - { when: [{ path: container, op: exists }], value: "{{container.image}}" }
+            - { when: [{ path: script, op: exists }], value: "A script in {{script.image}}" }
+            - { when: [{ path: containerSet, op: exists }], value: Several containers of one pod }
+            - { when: [{ path: dag, op: exists }], value: "Tasks, each after those it depends on" }
+            - { when: [{ path: steps, op: exists }], value: "Steps, one after another" }
+            - { when: [{ path: resource, op: exists }], value: "Kubernetes: {{resource.action}} an object" }
+            - { when: [{ path: suspend, op: exists }], value: "Waits {{suspend.duration ?? 'to be resumed'}}" }
+            - { when: [{ path: http, op: exists }], value: "{{http.method ?? 'GET'}} {{http.url}}" }
+            - { when: [{ path: data, op: exists }], value: Reads a list of files }
+            - { when: [{ path: plugin, op: exists }], value: A plugin }
+        - { header: Of, description: "The tasks or steps it runs, in the order written.", path: "dag.tasks[*].name", format: mono }
+        - { header: Takes, path: "inputs.parameters[*].name", format: mono }
+        - { header: Gives, path: "outputs.parameters[*].name", format: mono }
+  tabs:
+    - id: metrics
+      label: Metrics
+      placement: afterOverview
+      widgets:
+        - id: runs
+          type: timeseries
+          title: Workflows
+          description: "How many ended, by how"
+          colSpan: 6
+          unit: number
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'round(sum by (phase) (increase(argo_workflows_workflowtemplate_triggered_total{name="{{object.metadata.name}}",cluster_scope="true",phase=~"Succeeded|Failed|Error"}[{{range.rate}}])))'
+              legend: "{{metric.phase}}"
+        - id: duration
+          type: timeseries
+          title: Duration
+          description: "How long a workflow of it took, on average"
+          colSpan: 6
+          unit: seconds
+          cluster: "{{object.$cluster}}"
+          series:
+            - query: 'sum(increase(argo_workflows_workflowtemplate_runtime_sum{name="{{object.metadata.name}}",cluster_scope="true"}[{{range.rate}}])) / sum(increase(argo_workflows_workflowtemplate_runtime_count{name="{{object.metadata.name}}",cluster_scope="true"}[{{range.rate}}]))'
+              legend: Duration
+  actions:
+    - name: submit
+      key: "r"
+      label: Submit
+      icon: play
+      when: [{ path: spec.entrypoint, op: exists }]
+      form:
+        name: argo-workflow
+        values: { cluster: "{{$cluster}}", from: Cluster workflow template, clusterTemplate: "{{metadata.name}}" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: argo-workfloweventbindings
+spec:
+  target: { group: argoproj.io, resource: workfloweventbindings }
+  icon: webhook
+  topology:
+    children:
+      - { group: argoproj.io, resource: workflows, by: 'metadata.labels["workflows.argoproj.io/workflow-event-binding"]', newest: metadata.creationTimestamp }
+  # Its CRD prints only its name and age.
+  columns:
+    - { header: Name, path: metadata.name, format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: When, description: "What an event has to be, to submit one.", path: spec.event.selector, format: mono }
+    - { header: Submits, path: spec.submit.workflowTemplateRef.name, format: mono }
+    - { header: Age, path: metadata.creationTimestamp, format: age }
+  summary:
+    - { header: When, path: spec.event.selector, format: mono }
+    - { header: Submits, path: spec.submit.workflowTemplateRef.name, format: mono }
+  overview:
+    - id: runs
+      type: table
+      title: Workflows
+      description: Those its events submitted that Argo still has.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      actions: [resubmit, resume, suspend, stop, terminate, delete]
+      emptyText: No event has submitted one yet, or they were deleted.
+      query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "workflows.argoproj.io/workflow-event-binding={{object.metadata.name}}", group: argoproj.io, version: v1alpha1, resource: workflows }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: argo-workflow
+spec:
+  title: Workflow
+  description: Submits an Argo Workflow from a template, with the parameters it takes.
+  icon: play
+  category: Delivery
+  target: { group: argoproj.io, resource: workflows }
+  # What a workflow is made of is read as it starts: after that it takes only what its actions tell it.
+  edits: [{ path: metadata.name, op: missing }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - { name: from, label: From, type: select, required: true, default: Workflow template, options: [Workflow template, Cluster workflow template] }
+    - name: template
+      label: Template
+      type: select
+      required: true
+      when: [{ path: from, op: eq, value: Workflow template }]
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: argoproj.io, version: v1alpha1, resource: workflowtemplates }
+        value: metadata.name
+    - name: clusterTemplate
+      label: Template
+      type: select
+      required: true
+      when: [{ path: from, op: eq, value: Cluster workflow template }]
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: argoproj.io, version: v1alpha1, resource: clusterworkflowtemplates }
+        value: metadata.name
+    - name: parameters
+      label: Parameters
+      type: list
+      itemLabel: parameter
+      itemTitle: name
+      itemHelp: description
+      help: "One left empty takes the template's default."
+      when: [{ path: from, op: eq, value: Workflow template }]
+      itemsFrom:
+        object: { cluster: "{{values.cluster}}", group: argoproj.io, version: v1alpha1, resource: workflowtemplates, namespace: "{{values.namespace}}", name: "{{values.template}}" }
+        path: spec.arguments.parameters
+        item: { name: "{{name}}", description: "{{description}}", value: "{{value ?? default}}" }
+        optional: value
+      fields:
+        - { name: value, label: Value, type: text, required: true }
+    - name: clusterParameters
+      label: Parameters
+      type: list
+      itemLabel: parameter
+      itemTitle: name
+      itemHelp: description
+      help: "One left empty takes the template's default."
+      when: [{ path: from, op: eq, value: Cluster workflow template }]
+      itemsFrom:
+        object: { cluster: "{{values.cluster}}", group: argoproj.io, version: v1alpha1, resource: clusterworkflowtemplates, name: "{{values.clusterTemplate}}" }
+        path: spec.arguments.parameters
+        item: { name: "{{name}}", description: "{{description}}", value: "{{value ?? default}}" }
+        optional: value
+      fields:
+        - { name: value, label: Value, type: text, required: true }
+    - { name: serviceAccount, label: Service account, type: text, help: "What its pods run as. Empty for the template's, else the namespace's default.", section: More }
+    - { name: entrypoint, label: Start at, type: text, help: "The template to begin with. Empty for the one it says.", section: More }
+  resources:
+    - $when: [{ path: values.from, op: eq, value: Workflow template }]
+      apiVersion: argoproj.io/v1alpha1
+      kind: Workflow
+      metadata:
+        generateName: "{{values.template}}-"
+        namespace: "{{values.namespace}}"
+        labels: { workflows.argoproj.io/workflow-template: "{{values.template}}" }
+      spec:
+        workflowTemplateRef: { name: "{{values.template}}" }
+        entrypoint: "{{values.entrypoint}}"
+        serviceAccountName: "{{values.serviceAccount}}"
+        arguments:
+          parameters:
+            - $each: "{{values.parameters}}"
+              $when: [{ path: item.value, op: exists }]
+              name: "{{item.name}}"
+              value: "{{item.value}}"
+    - $when: [{ path: values.from, op: eq, value: Cluster workflow template }]
+      apiVersion: argoproj.io/v1alpha1
+      kind: Workflow
+      metadata:
+        generateName: "{{values.clusterTemplate}}-"
+        namespace: "{{values.namespace}}"
+        labels: { workflows.argoproj.io/cluster-workflow-template: "{{values.clusterTemplate}}" }
+      spec:
+        workflowTemplateRef: { name: "{{values.clusterTemplate}}", clusterScope: true }
+        entrypoint: "{{values.entrypoint}}"
+        serviceAccountName: "{{values.serviceAccount}}"
+        arguments:
+          parameters:
+            - $each: "{{values.clusterParameters}}"
+              $when: [{ path: item.value, op: exists }]
+              name: "{{item.name}}"
+              value: "{{item.value}}"
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: argo-cron-workflow
+spec:
+  title: Cron workflow
+  description: Submits a workflow from a template on a schedule.
+  icon: clock
+  category: Delivery
+  target: { group: argoproj.io, resource: cronworkflows }
+  # One that says its steps itself, or takes a cluster's template, is edited as YAML.
+  edits: [{ path: spec.workflowSpec.workflowTemplateRef.name, op: exists }, { path: spec.workflowSpec.workflowTemplateRef.clusterScope, op: neq, value: true }, { path: "spec.schedules[0]", op: exists }]
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: name, label: Name, type: text, required: true, autofocus: true, placeholder: nightly-report, pattern: "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", patternMessage: "Lowercase letters, digits and dashes." }
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true }
+    - name: schedules
+      label: When
+      type: list
+      required: true
+      itemLabel: schedule
+      default: [{ schedule: "0 1 * * *" }]
+      help: "Minute, hour, day, month and weekday, or @daily. It runs at each."
+      fields: [{ name: schedule, label: Schedule, type: text, format: cron, required: true }]
+    - { name: timezone, label: Time zone, type: text, placeholder: Europe/Madrid, help: "Empty for the controller's own, usually UTC." }
+    - name: template
+      label: Template
+      type: select
+      required: true
+      section: Workflow
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: argoproj.io, version: v1alpha1, resource: workflowtemplates }
+        value: metadata.name
+    - name: parameters
+      label: Parameters
+      type: list
+      itemLabel: parameter
+      itemTitle: name
+      section: Workflow
+      path: spec.workflowSpec.arguments.parameters
+      help: "Those left out take the template's defaults."
+      fields:
+        - { name: name, label: Name, type: text, required: true }
+        - { name: value, label: Value, type: text, required: true }
+    - { name: serviceAccount, label: Service account, type: text, help: "What its pods run as. Empty for the template's, else the namespace's default.", section: Workflow }
+    - { name: concurrency, label: While one still runs, type: select, required: true, default: Forbid, options: [Allow, Forbid, Replace], help: "Allow runs the next beside it, Forbid skips the next, Replace stops it for the next.", section: More }
+    - { name: keepSuccessful, label: Successful ones kept, type: number, min: 0, default: 3, section: More }
+    - { name: keepFailed, label: Failed ones kept, type: number, min: 0, default: 3, section: More }
+    - { name: suspend, label: Suspended, type: boolean, default: false, help: "It starts nothing until it is resumed.", section: More }
+  resources:
+    - apiVersion: argoproj.io/v1alpha1
+      kind: CronWorkflow
+      metadata:
+        name: "{{values.name}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        schedules: "{{values.schedules[*].schedule}}"
+        timezone: "{{values.timezone}}"
+        suspend: "{{values.suspend}}"
+        concurrencyPolicy: "{{values.concurrency}}"
+        successfulJobsHistoryLimit: "{{values.keepSuccessful}}"
+        failedJobsHistoryLimit: "{{values.keepFailed}}"
+        workflowSpec:
+          workflowTemplateRef: { name: "{{values.template}}" }
+          serviceAccountName: "{{values.serviceAccount}}"
+          arguments: { parameters: "{{values.parameters}}" }

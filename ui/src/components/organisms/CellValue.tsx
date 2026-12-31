@@ -22,7 +22,7 @@ import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
 /** What runs on a schedule but won't: its next run is none. */
-const NOT_RUNNING = new Set(["Paused", "Suspended", "FailedValidation"])
+const NOT_RUNNING = new Set(["Paused", "Suspended", "Stopped", "FailedValidation"])
 
 /**
  * A column's value. A path with `[*]` reads a list: `spec.containers[*].image`. A `duration` is in
@@ -35,11 +35,29 @@ export function columnValue(column: Column, obj: unknown): unknown {
     return Number.isNaN(from) || to === undefined || Number.isNaN(to) ? undefined : Math.max(0, (to - from) / 1000)
   }
   if (column.format === "nextRun") {
-    const at = v && !NOT_RUNNING.has(displayStatus(obj as K8sObject) ?? "") ? nextRun(String(v)) : undefined
-    return at === undefined ? undefined : new Date(at).toISOString()
+    if (!v || NOT_RUNNING.has(displayStatus(obj as K8sObject) ?? "")) return undefined
+    // Of several schedules, the first to come.
+    const zone = zoneOf(column, obj)
+    const times = [v].flat().flatMap((s) => nextRun(String(s), undefined, zone) ?? [])
+    return times.length ? new Date(Math.min(...times)).toISOString() : undefined
   }
   return v
 }
+
+/** One schedule, or each of several. */
+function CronCell({ schedules, zone }: { schedules: string[]; zone?: string }) {
+  if (!schedules.length) return <span className="text-muted-foreground">—</span>
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3">
+      {schedules.map((s, i) => (
+        <CronText key={i} expression={s} zone={zone} />
+      ))}
+    </span>
+  )
+}
+
+/** The time zone a schedule's column says it is in. */
+const zoneOf = (column: Column, obj: unknown) => (getPath(obj, column.zone) as string | undefined) || undefined
 
 function rawValue(column: Column, obj: unknown): unknown {
   if (column.cases) {
@@ -194,7 +212,7 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
     case "duration":
       return empty ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>
     case "cron":
-      return empty ? <span className="text-muted-foreground">—</span> : <CronText expression={String(value)} />
+      return empty ? <span className="text-muted-foreground">—</span> : <CronCell schedules={[value].flat().map(String)} zone={zoneOf(column, obj)} />
     case "nextRun":
     case "age":
       return <Age timestamp={empty ? undefined : String(value)} />

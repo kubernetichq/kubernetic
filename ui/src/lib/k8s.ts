@@ -117,10 +117,16 @@ const FROM_CELLS: Record<string, (cells: Record<string, unknown>) => string | un
   "/events": (c) => (c.Type as string | undefined) || undefined,
   "tekton.dev/pipelineruns": tektonRun,
   "tekton.dev/taskruns": tektonRun,
+  "argoproj.io/workflows": argoWorkflow,
   ...Object.fromEntries(TRIVY_REPORTS.map((k) => [`${TRIVY}/${k.toLowerCase()}s`, trivyCells])),
   [`${TRIVY}/clustercompliancereports`]: (c) => complianceOf(c.Fail, c.Pass),
   // Whole, one is some 100 KB (an operator's manifests and its icon), and there may be a copy in every namespace.
   "operators.coreos.com/clusterserviceversions": (c) => (c.Phase as string | undefined) || "Pending",
+}
+
+/** An Argo Workflow's phase, which its CRD prints as its Status. None before its controller saw it. */
+function argoWorkflow(c: Record<string, unknown>): string {
+  return c.Status ? String(c.Status) : "Pending"
 }
 
 /** A Tekton run's word: the reason of its one condition, `Succeeded`, which its CRD prints. None before its controller saw it. */
@@ -157,6 +163,7 @@ const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => str
   "/Event": FROM_CELLS["/events"],
   "tekton.dev/PipelineRun": tektonRun,
   "tekton.dev/TaskRun": tektonRun,
+  "argoproj.io/Workflow": argoWorkflow,
   ...Object.fromEntries(TRIVY_REPORTS.map((k) => [`${TRIVY}/${k}`, trivyCells])),
   [`${TRIVY}/ClusterComplianceReport`]: FROM_CELLS[`${TRIVY}/clustercompliancereports`],
   "operators.coreos.com/ClusterServiceVersion": FROM_CELLS["operators.coreos.com/clusterserviceversions"],
@@ -559,6 +566,21 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
       const succeeded = condition(obj, "Succeeded")
       return tektonRun({ Reason: succeeded?.reason, Succeeded: succeeded?.status })
     }
+    case "Workflow": {
+      if (parseApiVersion(obj.apiVersion).group !== "argoproj.io") break
+      const phase = argoWorkflow({ Status: obj.status?.phase })
+      if (phase !== "Running" && phase !== "Pending") return phase
+      // Its phase stays Running while it is held: by itself whole, or at a step that waits to be told.
+      const held = obj.spec?.suspend || Object.values((obj.status?.nodes ?? {}) as Record<string, { type?: string; phase?: string }>).some((n) => n.type === "Suspend" && n.phase === "Running")
+      return held ? "Suspended" : phase
+    }
+    case "CronWorkflow":
+      if (obj.spec?.suspend) return "Suspended"
+      // Why it can't start any: its spec, or what creating one answered.
+      for (const type of ["SpecError", "SubmissionError"]) if (condition(obj, type)?.status === "True") return type
+      // Its stop strategy ended it.
+      if (obj.status?.phase === "Stopped") return "Stopped"
+      return obj.status?.active?.length ? "Running" : "Scheduled"
     case "TigeraStatus":
       // The Tigera operator's components: Degraded says more than Available.
       if (condition(obj, "Degraded")?.status === "True") return "Degraded"

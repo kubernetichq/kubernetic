@@ -23,6 +23,10 @@ export interface GraphNode {
   badges?: GraphBadge[]
   /** Where the node links to when the graph has no `onOpen`. */
   href?: string
+  /** It opens nothing: not drawn as something to click. */
+  inert?: boolean
+  /** Other nodes that lead to it beside its parent (steps it waits for too), by ID: an edge from each. Its parent is then the deepest of them. */
+  after?: string[]
   children?: GraphNode[]
   /**
    * How it hangs from its parent, when not managed by it, drawn dashed.
@@ -190,6 +194,14 @@ function layout(root: GraphNode, collapsed: Set<string>, stacks: Map<string, Sta
     return y
   }
   walk(root, 0, new Set())
+  // What else leads to a node: from wherever it is, if it isn't folded away.
+  const at = new Map(placed.map((p) => [p.node.id, p]))
+  for (const p of placed) {
+    for (const id of p.node.after ?? []) {
+      const from = at.get(id)
+      if (from) edges.push({ from: { x: from.x + W, y: from.y + H / 2 }, to: { x: p.x, y: p.y + H / 2 }, gap: GAP_X })
+    }
+  }
   const current = placed.find((p) => p.node.id === currentId)
   if (current && sending.length) {
     const gap = gapBefore(currentDepth)
@@ -385,7 +397,8 @@ export function ResourceGraph({
       <div className="relative" style={{ width, height }}>
         <svg aria-hidden width={width} height={height} className="absolute inset-0 overflow-visible">
           {edges.map((e, i) => {
-            const mid = (e.from.x + e.to.x) / 2
+            // One that crosses several columns turns in the last gap, so it doesn't run through the nodes between.
+            const mid = Math.max((e.from.x + e.to.x) / 2, e.to.x - Math.max(e.gap, GAP_X))
             return <path key={i} d={`M ${e.from.x} ${e.from.y} C ${mid} ${e.from.y}, ${mid} ${e.to.y}, ${e.to.x} ${e.to.y}`} fill="none" className={cn("stroke-border", e.flowing && "motion-safe:animate-[graph-flow_1s_linear_infinite]")} strokeWidth={1.5} strokeDasharray={e.dashed ? "4 4" : undefined} />
           })}
         </svg>
@@ -401,7 +414,7 @@ export function ResourceGraph({
           const box = cn(
             "absolute flex items-center gap-2.5 overflow-hidden rounded-lg border bg-card py-2 pr-3 pl-3.5 text-left shadow-xs transition-colors",
             "focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none",
-            (onOpen || node.href) && "hover:border-primary/50 hover:bg-accent/40",
+            !node.inert && (onOpen || node.href) && "hover:border-primary/50 hover:bg-accent/40",
             node.id === currentId && "border-dashed border-primary bg-primary/5",
             node.id === selectedId && "border-solid border-primary ring-1 ring-primary",
           )
@@ -421,7 +434,7 @@ export function ResourceGraph({
                     style={{ left: x + i * LAYER, top: y + i * LAYER, width: W, height: H }}
                   />
                 ))}
-              {onOpen ? (
+              {onOpen && !node.inert ? (
                 <button
                   type="button"
                   data-graph-node={node.id}
@@ -437,7 +450,7 @@ export function ResourceGraph({
                 >
                   <NodeBody node={node} />
                 </button>
-              ) : node.href ? (
+              ) : node.href && !node.inert ? (
                 <Link to={node.href} data-graph-node={node.id} className={box} style={style} aria-label={label} aria-current={node.id === currentId || undefined}>
                   <NodeBody node={node} />
                 </Link>

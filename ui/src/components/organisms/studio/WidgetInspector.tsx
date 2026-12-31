@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { useClusters, useForms, useView } from "@/api/idpHooks"
-import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, TableWidget, Widget } from "@/api/idp"
+import type { Intent, MeterThreshold, PageSpec, StatWidget as StatWidgetSpec, DetailWidget, TableWidget, Widget } from "@/api/idp"
 import { ICON_NAMES } from "@/components/atoms/DynamicIcon"
 import { SelectField, type SelectOption } from "@/components/molecules/SelectField"
 import { defaultSource, metricsSources, SOURCE_NAME } from "@/lib/metricsSource"
@@ -452,6 +452,8 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
             <TextField label="Empty text" value={widget.emptyText} onChange={(emptyText) => set({ emptyText })} />
             <TextField label="Rows" value={widget.rows} onChange={(v) => set({ rows: v || undefined })} mono hint="A list in the object, e.g. spec.managed.roles: one row per item, the fields as columns; a map, e.g. metadata.labels: one per key, its key and value" />
             {widget.rows && <TextField label="At row" value={widget.current} onChange={(v) => set({ current: v || undefined })} mono hint="For rows done in order: the path of the index of the one it is at. Each reads $progress: Done, Current or Next" />}
+            {widget.rows && <WhereEditor label="Only the rows" where={widget.where} onChange={(where) => set({ where: where.length ? where : undefined })} />}
+            {widget.rows && <YamlField label="Order" value={widget.order} onChange={(order) => set({ order: order as DetailWidget["order"] })} rows={3} hint="Instead of the list's own, each {path, first: [values that lead], descending}." />}
             {widget.rows && <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search: search || undefined })} />}
             <SwitchField label={widget.rows ? "Hide the card while the list is empty" : "Hide the card while every field is empty"} checked={widget.hideWhenEmpty} onChange={(v) => set({ hideWhenEmpty: v || undefined })} />
           </Section>

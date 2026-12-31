@@ -68,6 +68,7 @@ export let CREATE_KINDS: GroupKind[] = [
   { group: "velero.io", kind: "DownloadRequest" },
   { group: "tekton.dev", kind: "PipelineRun" },
   { group: "tekton.dev", kind: "TaskRun" },
+  { group: "argoproj.io", kind: "Workflow" },
   { group: "longhorn.io", kind: "Snapshot" },
   { group: "longhorn.io", kind: "Backup" },
 ]
@@ -136,7 +137,7 @@ export type ColumnFormat =
   | "duration"
   /** A cron expression; hovering says it in words. */
   | "cron"
-  /** When a cron expression next runs, in UTC: nothing for an object that is suspended, paused or not valid. */
+  /** When a cron expression next runs, in the column's `zone`, else UTC: nothing for an object that is suspended, paused or not valid. */
   | "nextRun"
 
 export interface Column {
@@ -189,6 +190,8 @@ export interface Column {
    * `namespace`: the path of the one they're in, where it is written apart from them.
    */
   refType?: { group: string; kind: string; namespace?: string }
+  /** With the `cron` and `nextRun` formats: the path of the time zone the schedule is in (`spec.timezone`). None there: UTC. */
+  zone?: string
   /** Overrides the intent of `status`-formatted values. */
   intents?: Record<string, Intent>
   align?: "left" | "right"
@@ -804,6 +807,22 @@ export interface TreeWidget extends WidgetBase {
   emptyText?: string
 }
 
+/** The graph of steps an object keeps in itself: see `TopologySpec.steps`. */
+export interface StepsSpec {
+  /** Path in the object to its steps: a map by ID, or a list of steps with an `id`. */
+  path: string
+  /** Path in a step to the IDs of those it leads to: `children`. A step none leads to starts the graph. */
+  next: string
+  /** Path in a step to its name: `displayName`. */
+  name: string
+  /** Path in a step to what kind it is: `type`. */
+  kind: string
+  /** Icons by that kind. */
+  icons?: Record<string, string>
+  /** Kinds that only group others (a list of steps run together): not drawn, what they lead to following what leads to them. */
+  through?: string[]
+}
+
 export type Widget =
   | StatWidget
   | TableWidget
@@ -1242,6 +1261,22 @@ export interface TopologySpec {
    * with it, in its namespace.
    */
   pods?: string
+  /**
+   * With `pods`: what tells them apart where each runs something else (the
+   * steps of a workflow), a path in a pod, and what one is called: `{ by:
+   * 'metadata.annotations["workflows.argoproj.io/node-name"]', kind: Step }`.
+   * Its Logs tab then lists each by itself, the first to run first.
+   */
+  podGroups?: { by: string; kind: string }
+  /**
+   * The steps it goes through, which it keeps itself (an Argo Workflow's
+   * `status.nodes`): on its own topology they take the place of its `pods`,
+   * each after all those that lead to it. A step whose ID a pod carries at
+   * `by` is that pod, named by the step; one that runs none (a wait, one
+   * skipped) opens nothing. `badges` are read from each step. Pods of no step
+   * are drawn as they are, as all of them are on any other object's topology.
+   */
+  steps?: StepsSpec & { by: string; badges?: Column[] }
   /**
    * The selector of the pods it sends to without managing them, templated as
    * `pods` is: a Service's `{{object.spec.selector}}`. On its own topology
