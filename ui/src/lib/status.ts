@@ -15,6 +15,8 @@ const GOOD = new Set([
   "pass",
   // Gatekeeper: nothing its audit found breaks a constraint
   "compliant",
+  // Trivy: a report that found nothing
+  "clean",
   // Crossplane
   "healthypackagerevision",
   // Prometheus Operator and grafana-operator
@@ -44,6 +46,8 @@ const WARNING = new Set([
   "full",
   // Gatekeeper: something already there breaks a constraint
   "violated",
+  // Trivy: the severity of a finding, one below critical
+  "high",
   // Crossplane, while the cloud creates or deletes a resource, or when reconciling is paused
   "creating", "deleting", "reconcilepaused", "unknownpackagerevisionhealth", "inactivepackagerevision",
   // Prometheus Operator: a replica down, a resource no server selects, reconciling paused; grafana-operator: no instance takes it
@@ -100,6 +104,8 @@ const CRITICAL = new Set([
   "secretsyncederror", "invalidproviderconfig", "validationfailed",
   // Kyverno policy results
   "fail",
+  // Trivy: the severity of a finding
+  "critical",
   // Crossplane
   "reconcileerror", "unhealthypackagerevision", "composedresourceerror",
   // Prometheus Operator and grafana-operator

@@ -75,6 +75,19 @@ function readyOf(v: unknown): { ready: number; want: number } | undefined {
   return m ? { ready: Number(m[1]), want: Number(m[2]) } : undefined
 }
 
+const TRIVY = "aquasecurity.github.io"
+
+/** Trivy Operator's reports that count findings by severity, `<resource>` by kind. */
+const TRIVY_REPORTS = ["VulnerabilityReport", "ExposedSecretReport", "ConfigAuditReport", "RbacAssessmentReport", "InfraAssessmentReport"].flatMap((k) => [k, `Cluster${k}`]).filter((k) => k !== "ClusterExposedSecretReport")
+
+/** One's word, from its counts: the worst severity it found, Clean for none. */
+function worstSeverity(of: (severity: string) => unknown): string {
+  return ["Critical", "High", "Medium", "Low", "Unknown"].find((s) => count(of(s)) > 0) ?? "Clean"
+}
+const trivyCells = (c: Record<string, unknown>) => worstSeverity((s) => c[s])
+/** A benchmark's: Pending until its first run. */
+const complianceOf = (fail: unknown, pass: unknown) => (fail == null && pass == null ? "Pending" : count(fail) > 0 ? "Fail" : "Pass")
+
 /**
  * The types whose `displayStatus` their printed cells say, by `group/resource`:
  * read from them, it is the same word it is from the object whole. So a list
@@ -104,6 +117,8 @@ const FROM_CELLS: Record<string, (cells: Record<string, unknown>) => string | un
   "/events": (c) => (c.Type as string | undefined) || undefined,
   "tekton.dev/pipelineruns": tektonRun,
   "tekton.dev/taskruns": tektonRun,
+  ...Object.fromEntries(TRIVY_REPORTS.map((k) => [`${TRIVY}/${k.toLowerCase()}s`, trivyCells])),
+  [`${TRIVY}/clustercompliancereports`]: (c) => complianceOf(c.Fail, c.Pass),
 }
 
 /** A Tekton run's word: the reason of its one condition, `Succeeded`, which its CRD prints. None before its controller saw it. */
@@ -140,6 +155,8 @@ const FROM_CELLS_BY_KIND: Record<string, (cells: Record<string, unknown>) => str
   "/Event": FROM_CELLS["/events"],
   "tekton.dev/PipelineRun": tektonRun,
   "tekton.dev/TaskRun": tektonRun,
+  ...Object.fromEntries(TRIVY_REPORTS.map((k) => [`${TRIVY}/${k}`, trivyCells])),
+  [`${TRIVY}/ClusterComplianceReport`]: FROM_CELLS[`${TRIVY}/clustercompliancereports`],
 }
 
 /** Strimzi's: what it couldn't do is a condition of type NotReady, beside no Ready at all, but for a topic, whose Ready is False. */
@@ -321,6 +338,11 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
   if (CLUSTER_API_GROUPS.has(parseApiVersion(obj.apiVersion).group)) {
     const status = clusterApiStatus(obj)
     if (status) return status
+  }
+  if (parseApiVersion(obj.apiVersion).group === TRIVY) {
+    if (TRIVY_REPORTS.includes(obj.kind)) return obj.report?.summary && worstSeverity((s) => obj.report.summary[`${s.toLowerCase()}Count`])
+    if (obj.kind !== "ClusterComplianceReport") return undefined
+    return complianceOf(obj.status?.summary?.failCount, obj.status?.summary?.passCount)
   }
   const openshift = openshiftStatus(parseApiVersion(obj.apiVersion).group, obj)
   if (openshift) return openshift

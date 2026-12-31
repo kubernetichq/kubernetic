@@ -210,6 +210,13 @@ const tekton: NamespaceSeed = {
   })),
 }
 
+/** Trivy Operator, which scans what runs (see `trivy.ts`). */
+const trivy: NamespaceSeed = {
+  name: "trivy-system",
+  team: "platform",
+  workloads: [{ name: "trivy-operator", kind: "Deployment", image: "mirror.gcr.io/aquasec/trivy-operator:0.37.0", replicas: 1, port: 8080, cpu: "100m", memory: "256Mi" }],
+}
+
 /** OPA Gatekeeper: its webhook and its audit (see `gatekeeper.ts`), labelled as its chart does. */
 const gatekeeper = (webhooks: number): NamespaceSeed => ({
   name: "gatekeeper-system",
@@ -547,7 +554,7 @@ export const FLEET: ClusterSeed[] = [
       { name: "default-pool", count: 4, instanceType: "n2-standard-8", cpu: 8, memoryGi: 32 },
       { name: "highmem-pool", count: 2, instanceType: "n2-highmem-8", cpu: 8, memoryGi: 64 },
     ],
-    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { otel: true, host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { otel: true, host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero, argoRollouts(2), ...opentelemetry, ...strimzi],
+    namespaces: [kubeSystem(), fluxSystem, cnpgSystem, pgoSystem, storefront(3, { otel: true, host: "shop.acme.io", canary: "2.15.0-rc.2" }), payments(3, { otel: true, host: "pay.acme.io" }), search(2, {}), monitoring(2), ingressNginx, envoyGateway, certManager, externalSecrets, kyverno(3), istioSystem, keda(), velero, argoRollouts(2), ...opentelemetry, ...strimzi, trivy],
   },
   {
     name: "prod-us-east-1",
@@ -594,6 +601,7 @@ export const FLEET: ClusterSeed[] = [
       tekton,
       ...opentelemetry,
       ...knative,
+      trivy,
     ],
   },
   {

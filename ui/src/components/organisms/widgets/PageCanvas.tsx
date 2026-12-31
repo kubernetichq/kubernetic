@@ -131,11 +131,12 @@ function UnlessForbidden({ query, children }: { query: Query; children: ReactNod
 /** The query whose refusal hides the widget, if it asked to be hidden then. */
 const hiddenWhenForbidden = (w: Widget): Query | undefined => (w.hideWhenForbidden && "query" in w ? w.query : undefined)
 
-/** A `hideWhenEmpty` detail widget's place on the page: nothing while its object lists no `rows`, or has none of its `fields`. */
+/** A `hideWhenEmpty` detail widget's place on the page: nothing while its object lists no `rows` (that match its `where`), or has none of its `fields`. */
 function UnlessNoDetail({ widget, children }: { widget: DetailWidget; children: ReactNode }) {
   const { value: bound } = useBound(widget.source)
+  const { value: where } = useBound(widget.where)
   const value = bound as unknown as K8sObject | undefined
-  const shown = widget.rows ? itemRows(getPath(value, widget.rows)).length : value && widget.fields.some((f) => columnText(f, value))
+  const shown = widget.rows ? itemRows(getPath(value, widget.rows)).some((row) => matchesWhere(row, where)) : value && widget.fields.some((f) => columnText(f, value))
   return shown ? children : null
 }
 

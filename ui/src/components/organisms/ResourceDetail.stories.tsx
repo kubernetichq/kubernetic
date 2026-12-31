@@ -107,6 +107,10 @@ export const GrafanaDashboardNameExists: Story = { args: { objRef: { cluster: "s
 /** Grafana-managed alerts, one of them on the ledger database. */
 export const GrafanaAlertRuleGroup: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "grafana.integreatly.org", version: "v1beta1", resource: "grafanaalertrulegroups", namespace: "payments", name: "payments-business" } } }
 /** Most of its CPU limit is used, and Metrics shows how much of its nodes the pods request. */
+/** A Trivy report: its image's vulnerabilities, those a newer version of the package fixes apart from those none does. */
+export const TrivyVulnerabilityReport: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "aquasecurity.github.io", version: "v1alpha1", resource: "vulnerabilityreports", namespace: "search", name: "statefulset-elasticsearch-elasticsearch" } } }
+/** A benchmark Trivy checks a cluster against: the controls it fails, then all of them. */
+export const TrivyComplianceReport: Story = { args: { objRef: { cluster: "staging-eu-west-1", group: "aquasecurity.github.io", version: "v1alpha1", resource: "clustercompliancereports", name: "k8s-nsa-1.0" } } }
 /** What breaks it, each a link; its View is that of every kind of its group. */
 export const GatekeeperConstraint: Story = { args: { objRef: { cluster: "edge-ap-south-1", group: "constraints.gatekeeper.sh", version: "v1beta1", resource: "k8sallowedrepos", name: "approved-registries" } } }
 export const StrimziKafka: Story = { args: { objRef: { cluster: "prod-eu-west-1", group: "kafka.strimzi.io", version: "v1", resource: "kafkas", namespace: "streaming", name: "events" } } }

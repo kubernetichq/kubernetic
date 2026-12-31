@@ -64,7 +64,7 @@ it).
 | 32 | Longhorn | `longhorn.io` | Volume, Replica, Engine, BackupTarget | Rancher, Harvester | **Covered** (`longhorn` Page) |
 | 33 | Rook Ceph | `ceph.rook.io` | CephCluster, CephBlockPool, CephFilesystem, CephObjectStore | OpenShift Data Foundation; Helm | Not yet |
 | 34 | KubeVirt | `kubevirt.io`, `cdi.kubevirt.io` | VirtualMachine, VirtualMachineInstance, DataVolume | OpenShift Virtualization; Harvester | Not yet |
-| 35 | Trivy Operator | `aquasecurity.github.io` | VulnerabilityReport, ConfigAuditReport, ExposedSecretReport | Helm | Not yet |
+| 35 | Trivy Operator | `aquasecurity.github.io` | VulnerabilityReport, ExposedSecretReport, SbomReport, ConfigAuditReport, RbacAssessmentReport, InfraAssessmentReport, their Cluster variants, ClusterComplianceReport | Helm | **Covered** (`trivy` Page) |
 | 36 | Elastic (ECK) | `elasticsearch.k8s.elastic.co`, `kibana.k8s.elastic.co` | Elasticsearch, Kibana, Beat, Agent | Helm; OperatorHub | Not yet |
 | 37 | NVIDIA GPU Operator | `nvidia.com` | ClusterPolicy, NVIDIADriver | GPU clusters | Not yet |
 | 38 | AWS Load Balancer Controller | `elbv2.k8s.aws` | TargetGroupBinding, IngressClassParams | EKS | Not yet |

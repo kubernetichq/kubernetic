@@ -6,7 +6,7 @@ import { metadataOnly } from "@/api/client"
 import { useAccess, useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useView } from "@/api/idpHooks"
 import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type RelatedObject, type View, type Widget } from "@/api/idp"
-import { wholeRef, type ClusterObject, type ObjectRef } from "@/api/types"
+import { wholeRef, type ClusterObject, type ObjectRef, type ResourceType } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -378,9 +378,11 @@ function ViewTab({ tab, obj: own, related }: { tab: DetailTab; obj: ClusterObjec
  * Tabs before Overview: those the type's View defines, and for the
  * IDP's own resources a preview of what they define.
  */
-function extensionTabs(obj: ClusterObject, isIdp: boolean, view: View | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
+function extensionTabs(obj: ClusterObject, isIdp: boolean, view: View | undefined, types: ResourceType[] | undefined): { id: string; label: string; content: ReactNode; placement?: DetailTab["placement"] }[] {
   // A view's Topology takes the place of every object's, under the same id: so `?tab=topology`, which its graph's nodes open, is it.
-  const own = (view?.spec.tabs ?? []).map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} related={view?.spec.related} />, placement: t.placement }))
+  // One about a tool only where its cluster runs it.
+  const served = (view?.spec.tabs ?? []).filter((t) => (t.requires ?? []).every((r) => types?.some((x) => x.group === r.group && x.resource === r.resource)))
+  const own = served.map((t) => ({ id: t.id === TOPOLOGY_TAB.id ? t.id : `view:${t.id}`, label: t.label, content: <ViewTab tab={t} obj={obj} related={view?.spec.related} />, placement: t.placement }))
   return isIdp ? [...idpTabs(obj), ...own] : own
 }
 
@@ -482,7 +484,7 @@ export function ResourceDetail({
 
   const obj = q.data
   const isIdp = objRef.group === IDP_GROUP
-  const extra = extensionTabs(obj, isIdp, view)
+  const extra = extensionTabs(obj, isIdp, view, discovery.data)
   // Cluster-scoped objects too (a ClusterRole Flux applied has its Kustomization above); not the portal's
   // own, on a hub or the local store, which serves none of what a tree lists, unless their view says what
   // they relate to (a Cluster's Nodes).

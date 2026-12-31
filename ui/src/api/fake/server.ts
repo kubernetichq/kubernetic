@@ -108,6 +108,7 @@ import { cancelTask, endTask, isOver, isPipelineRun, isTaskRun, isTekton, missin
 import { abortMessage, analysisRun, countReplicas, finishAnalysis, HASH_LABEL, GATEWAY_PLUGIN, hashOf, isAnalysisRun, isArgoRollouts, isExperiment, isRollout, REVISION, rolloutReplicaSet, weighRoute, weightAt } from "./seed/rollouts"
 import { blockedEvent, evaluate, EVALUATED_KINDS, isKyvernoPolicy, KYVERNO_NS, policyReport, policyStatus, violationEvent } from "./seed/kyverno"
 import { generateFleet } from "./seed/generate"
+import { isScanned, isTrivyReport, TRIVY_NS, trivyReports } from "./seed/trivy"
 import { githubClosedBetween } from "./seed/github"
 import { collectorStatus, defaultCollector, defaultInstrumentation, flowsOf, injectOtel, isCollector, isOtel, isWorkloadOf, madeFor, type Signal } from "./seed/opentelemetry"
 import { bindMonitoring, isGrafanaOperator, isMonitoringConfig, isMonitoringServer, serverStatus, syncGrafana } from "./seed/monitoring"
@@ -548,6 +549,34 @@ function reconcileDeployment(cluster: string, d: K8sObject) {
     put(cluster, makeEvent(ctx, d, "Normal", "ScalingReplicaSet", `Scaled ${want > before ? "up" : "down"} replica set ${rs.metadata.name} from ${before} to ${want}`, { ageMs: 0, source: "deployment-controller" }))
   }
   refreshStatuses(cluster)
+}
+
+/** Trivy Operator scans what is new, as a rollout's ReplicaSet, and its reports of what no longer runs go. */
+function scanTrivyLater(cluster: string) {
+  if (!all(cluster, "Namespace").some((n) => n.metadata.name === TRIVY_NS)) return
+  schedule(4000, () => {
+    const objs = all(cluster)
+    const scanned = objs.filter(isScanned)
+    const uids = new Set(scanned.map((o) => o.metadata.uid))
+    const reported = new Set<string | undefined>()
+    for (const o of objs) {
+      const of = isTrivyReport(o) ? o.metadata.ownerReferences?.[0] : undefined
+      if (!of || of.kind === "ClusterRole") continue
+      if (uids.has(of.uid)) reported.add(of.uid)
+      else drop(cluster, o)
+    }
+    for (const o of scanned) if (!reported.has(o.metadata.uid)) for (const report of trivyReports(o, ctxFor(cluster), 0)) put(cluster, report)
+  })
+}
+
+/** The operator's count of what its reports found, `trivy_image_vulnerabilities` summed: a few more in the past, fixed since. */
+function fakeTrivy(cluster: string, q: RangeQuery): PromMatrix {
+  const namespace = labelMatcher(q.query, "namespace")
+  const severity = labelMatcher(q.query, "severity")
+  const reports = all(cluster, "VulnerabilityReport").filter((o) => isTrivyReport(o) && (!namespace || namespace(o.metadata.namespace ?? "")))
+  if (!reports.length || !q.query.includes("trivy_image_vulnerabilities")) return { resultType: "matrix", result: [] }
+  const now = reports.reduce((n, o) => n + ["Critical", "High", "Medium", "Low", "Unknown"].reduce((m, s) => m + (!severity || severity(s) ? (o.report.summary[`${s.toLowerCase()}Count`] ?? 0) : 0), 0), 0)
+  return countSeries(q, (t) => now + (Date.now() / 1000 - t > 1800 ? Math.round(4 * noise(`${cluster}/trivy/${Math.floor(t / 7200)}`)) : 0))
 }
 
 function reconcileStatefulSet(cluster: string, s: K8sObject) {
@@ -3134,6 +3163,7 @@ function reconcile(cluster: string, obj: K8sObject) {
   if (isMonitoringServer(obj)) return reconcileMonitoringServer(cluster, obj)
   if (isOtel(obj)) return reconcileOtel(cluster, obj)
   scanKyvernoLater(cluster, obj)
+  if (obj.kind === "CronJob" || obj.apiVersion === "apps/v1") scanTrivyLater(cluster)
   if (obj.kind === "Cluster" && isCnpg(obj)) return reconcileCnpgCluster(cluster, obj)
   if (isPgo(obj)) {
     if (obj.kind === "PostgresCluster") return reconcilePostgresCluster(cluster, obj)
@@ -4596,6 +4626,7 @@ export const fakeServer = {
       if (/\blonghorn_/.test(q.query)) return fakeLonghorn(cluster, q)
       if (/\bcapi_/.test(q.query)) return fakeClusterApi(cluster, q)
       if (/\b(cluster_operator|mco|mapi|haproxy)_/.test(q.query)) return fakeOpenShift(cluster, q)
+      if (q.query.includes("trivy_")) return fakeTrivy(cluster, q)
       if (q.query.includes("gatekeeper_")) return fakeGatekeeper(cluster, q)
       if (q.query.includes("otelcol_")) return fakeCollectors(cluster, q)
       if (q.query.includes("sealed_secrets_controller_")) return fakeSealedSecrets(cluster, q)

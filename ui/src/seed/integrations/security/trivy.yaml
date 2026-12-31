@@ -1,0 +1,781 @@
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Page
+metadata:
+  name: trivy
+spec:
+  title: Trivy
+  description: What Trivy Operator finds in what the fleet runs, the vulnerabilities and secrets in its images, how its workloads are set up, and how each cluster meets its benchmarks.
+  icon: shield-alert
+  requires:
+    - { group: aquasecurity.github.io, resource: vulnerabilityreports }
+  # Reports hold every finding, hundreds of them each: everything here reads their printed counts alone, and a
+  # report comes whole only once opened. So no table here is `select`, `hideWhenEmpty` or `hideWhenForbidden`,
+  # each of which would list them whole.
+  widgets:
+    - id: critical
+      type: stat
+      title: Critical vulnerabilities
+      description: In the images of what runs now, one counted in every container that has it.
+      colSpan: 3
+      icon: shield-alert
+      intentWhenNonZero: critical
+      sum: $cells.Critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: aquasecurity.github.io, version: v1alpha1, resource: vulnerabilityreports }
+      where: [{ path: $status, op: eq, value: Critical }]
+      trend:
+        query: "sum(trivy_image_vulnerabilities{severity=\"Critical\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+    - id: affected
+      type: stat
+      selectable: true
+      title: Containers with a critical one
+      description: Of those scanned. Click to filter the vulnerabilities below.
+      colSpan: 3
+      icon: container
+      showTotal: true
+      meter: [{ atLeast: 1, intent: critical }, { atLeast: 0, intent: good }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: aquasecurity.github.io, version: v1alpha1, resource: vulnerabilityreports }
+      where: [{ path: $status, op: eq, value: Critical }]
+    - id: exposed
+      type: stat
+      title: Images with a secret in them
+      description: A key or a token anyone who can pull the image can read. One for each container that runs it.
+      colSpan: 3
+      icon: key
+      intentWhenNonZero: critical
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: aquasecurity.github.io, version: v1alpha1, resource: exposedsecretreports }
+      where: [{ path: $status, op: neq, value: Clean }]
+    - id: misconfigured
+      type: stat
+      title: Set up at high risk
+      description: Workloads, Services and the like that fail a check of high or critical severity.
+      colSpan: 3
+      icon: settings
+      showTotal: true
+      meter: [{ atLeast: 50, intent: critical }, { atLeast: 1, intent: warning }, { atLeast: 0, intent: good }]
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: aquasecurity.github.io, version: v1alpha1, resource: configauditreports }
+      where: [{ path: $status, op: in, value: [Critical, High] }]
+    - id: by-severity
+      type: chart
+      title: Containers by worst vulnerability
+      description: Click one to filter the vulnerabilities.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: $status
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: aquasecurity.github.io, version: v1alpha1, resource: vulnerabilityreports }
+    - id: by-cluster
+      type: chart
+      title: Critical or high, by cluster
+      description: Containers with a critical or high vulnerability. Click a cluster to filter the vulnerabilities.
+      colSpan: 6
+      chart: bar
+      selectable: true
+      groupBy: $cluster
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: aquasecurity.github.io
+        version: v1alpha1
+        resource: vulnerabilityreports
+        where: [{ path: $status, op: in, value: [Critical, High] }]
+    - id: vulnerabilities
+      type: table
+      title: Vulnerabilities
+      description: A report for each container, those with the most critical ones first. Open one for what it found, the ones a newer version fixes first.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 10
+      filterBy: [affected, by-severity, by-cluster]
+      order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }, { path: $cells.Medium, descending: true }]
+      emptyText: No reports yet. Trivy scans an image once something runs it.
+      query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: aquasecurity.github.io, version: v1alpha1, resource: vulnerabilityreports }
+    - id: secrets
+      type: table
+      title: Exposed secrets
+      description: Images with a key, a token or a password in one of their files. Open one for where.
+      colSpan: 12
+      rowClick: details
+      pageSize: 6
+      order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+      emptyText: No secret found in any image scanned.
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: aquasecurity.github.io
+        version: v1alpha1
+        resource: exposedsecretreports
+        where: [{ path: $status, op: neq, value: Clean }]
+    - id: configuration
+      type: table
+      title: Configuration
+      description: How workloads, Services and the like are set up, against Trivy's checks. Those that fail one.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 8
+      order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }, { path: $cells.Medium, descending: true }]
+      emptyText: Nothing fails a check.
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: aquasecurity.github.io
+        version: v1alpha1
+        resource: configauditreports
+        where: [{ path: $status, op: neq, value: Clean }]
+    - id: compliance
+      type: table
+      title: Compliance
+      description: Each cluster against the published benchmarks. Open one for the controls it fails.
+      colSpan: 12
+      rowClick: details
+      pageSize: 8
+      emptyText: No benchmark is set up.
+      query: { cluster: "{{scope.cluster}}", group: aquasecurity.github.io, version: v1alpha1, resource: clustercompliancereports }
+    - id: roles
+      type: table
+      title: Roles
+      description: Roles that allow more than Trivy's checks advise, such as reading every Secret.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+      emptyText: No Role fails a check.
+      query:
+        cluster: "{{scope.cluster}}"
+        namespace: "{{scope.namespace ?? ''}}"
+        group: aquasecurity.github.io
+        version: v1alpha1
+        resource: rbacassessmentreports
+        where: [{ path: $status, op: neq, value: Clean }]
+    - id: cluster-roles
+      type: table
+      title: Cluster roles
+      description: The same of ClusterRoles, those Kubernetes comes with included.
+      colSpan: 12
+      rowClick: details
+      search: true
+      pageSize: 6
+      order: [{ path: $cells.Critical, descending: true }, { path: $cells.High, descending: true }]
+      emptyText: No ClusterRole fails a check.
+      query:
+        cluster: "{{scope.cluster}}"
+        group: aquasecurity.github.io
+        version: v1alpha1
+        resource: clusterrbacassessmentreports
+        where: [{ path: $status, op: neq, value: Clean }]
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-vulnerabilityreports
+spec:
+  target: { group: aquasecurity.github.io, resource: vulnerabilityreports }
+  icon: shield-alert
+  # Its table names the report by a hash and leaves the counts to `-o wide`, so the columns are written here, of its
+  # metadata and printed cells alone: a list never loads the findings.
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
+    - { header: Worst, description: "The worst severity of what was found. Clean for nothing.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Unknown, description: "With no severity set yet.", path: $cells.Unknown, format: number, align: right, priority: 1 }
+    - header: Image
+      description: "The repository and tag scanned; one pinned by its digest has no tag."
+      format: mono
+      cases:
+        - { when: [{ path: $cells.Tag, op: exists }], value: "{{$cells.Repository}}:{{$cells.Tag}}" }
+        - { value: "{{$cells.Repository}}" }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]', priority: 1 }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
+    - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
+    - { header: System, template: "{{report.os.family}} {{report.os.name}}", hideWhenEmpty: true }
+    - { header: Past its end of support, description: "The system the image is built on gets no more fixes.", path: report.os.eosl, hideWhenEmpty: true }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low, {{report.summary.unknownCount ?? 0}} unknown" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: fixable
+      type: detail
+      title: Fixed in a newer version
+      description: A newer version of the package fixes each, so an image built with it no longer has them.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.vulnerabilities
+      where: [{ path: fixedVersion, op: exists }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }, { path: score, descending: true }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Vulnerability, template: "{{vulnerabilityID}}: {{title ?? resource}}", format: link, link: "{{primaryLink}}" }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Score, description: "How severe it is by CVSS, of 10.", path: score, align: right }
+        - { header: Package, path: resource, format: mono }
+        - { header: Installed, path: installedVersion, format: mono }
+        - { header: Fixed in, description: "The first versions of the package without it.", path: fixedVersion, format: mono }
+    - id: unfixed
+      type: detail
+      title: No fix yet
+      description: No version of the package fixes these yet.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.vulnerabilities
+      where: [{ path: fixedVersion, op: missing }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }, { path: score, descending: true }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Vulnerability, template: "{{vulnerabilityID}}: {{title ?? resource}}", format: link, link: "{{primaryLink}}" }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Score, description: "How severe it is by CVSS, of 10.", path: score, align: right }
+        - { header: Package, path: resource, format: mono }
+        - { header: Installed, path: installedVersion, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-clustervulnerabilityreports
+spec:
+  target: { group: aquasecurity.github.io, resource: clustervulnerabilityreports }
+  icon: shield-alert
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Worst, description: "The worst severity of what was found. Clean for nothing.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Unknown, description: "With no severity set yet.", path: $cells.Unknown, format: number, align: right, priority: 1 }
+    - header: Image
+      description: "The repository and tag scanned; one pinned by its digest has no tag."
+      format: mono
+      cases:
+        - { when: [{ path: $cells.Tag, op: exists }], value: "{{$cells.Repository}}:{{$cells.Tag}}" }
+        - { value: "{{$cells.Repository}}" }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]', priority: 1 }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
+    - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
+    - { header: System, template: "{{report.os.family}} {{report.os.name}}", hideWhenEmpty: true }
+    - { header: Past its end of support, description: "The system the image is built on gets no more fixes.", path: report.os.eosl, hideWhenEmpty: true }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low, {{report.summary.unknownCount ?? 0}} unknown" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: fixable
+      type: detail
+      title: Fixed in a newer version
+      description: A newer version of the package fixes each, so an image built with it no longer has them.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.vulnerabilities
+      where: [{ path: fixedVersion, op: exists }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }, { path: score, descending: true }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Vulnerability, template: "{{vulnerabilityID}}: {{title ?? resource}}", format: link, link: "{{primaryLink}}" }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Score, description: "How severe it is by CVSS, of 10.", path: score, align: right }
+        - { header: Package, path: resource, format: mono }
+        - { header: Installed, path: installedVersion, format: mono }
+        - { header: Fixed in, description: "The first versions of the package without it.", path: fixedVersion, format: mono }
+    - id: unfixed
+      type: detail
+      title: No fix yet
+      description: No version of the package fixes these yet.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.vulnerabilities
+      where: [{ path: fixedVersion, op: missing }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }, { path: score, descending: true }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Vulnerability, template: "{{vulnerabilityID}}: {{title ?? resource}}", format: link, link: "{{primaryLink}}" }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Score, description: "How severe it is by CVSS, of 10.", path: score, align: right }
+        - { header: Package, path: resource, format: mono }
+        - { header: Installed, path: installedVersion, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-exposedsecretreports
+spec:
+  target: { group: aquasecurity.github.io, resource: exposedsecretreports }
+  icon: key
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
+    - { header: Worst, description: "The worst severity of what was found. Clean for nothing.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - header: Image
+      description: "The repository and tag scanned; one pinned by its digest has no tag."
+      format: mono
+      cases:
+        - { when: [{ path: $cells.Tag, op: exists }], value: "{{$cells.Repository}}:{{$cells.Tag}}" }
+        - { value: "{{$cells.Repository}}" }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]', priority: 1 }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
+    - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: secrets
+      type: detail
+      title: Secrets
+      description: Where each is in the image. Trivy hides the values.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.secrets
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: File, path: target, format: mono }
+        - { header: What, path: title }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Match, path: match, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-configauditreports
+spec:
+  target: { group: aquasecurity.github.io, resource: configauditreports }
+  icon: file-check
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Worst, description: "The worst severity of the checks it fails. Clean for none.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]' }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: failed
+      type: detail
+      title: Failed checks
+      description: What to change for each to pass.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.checks
+      where: [{ path: success, op: neq, value: "true" }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Check, description: "What Trivy looks for.", path: title }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Found, path: messages }
+        - { header: How to fix it, path: remediation }
+        - { header: ID, path: checkID, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-clusterconfigauditreports
+spec:
+  target: { group: aquasecurity.github.io, resource: clusterconfigauditreports }
+  icon: file-check
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Worst, description: "The worst severity of the checks it fails. Clean for none.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]' }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: failed
+      type: detail
+      title: Failed checks
+      description: What to change for each to pass.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.checks
+      where: [{ path: success, op: neq, value: "true" }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Check, description: "What Trivy looks for.", path: title }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Found, path: messages }
+        - { header: How to fix it, path: remediation }
+        - { header: ID, path: checkID, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-rbacassessmentreports
+spec:
+  target: { group: aquasecurity.github.io, resource: rbacassessmentreports }
+  icon: shield
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Worst, description: "The worst severity of the checks it fails. Clean for none.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]' }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: failed
+      type: detail
+      title: Failed checks
+      description: What to change for each to pass.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.checks
+      where: [{ path: success, op: neq, value: "true" }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Check, description: "What Trivy looks for.", path: title }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Found, path: messages }
+        - { header: How to fix it, path: remediation }
+        - { header: ID, path: checkID, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-clusterrbacassessmentreports
+spec:
+  target: { group: aquasecurity.github.io, resource: clusterrbacassessmentreports }
+  icon: shield
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Worst, description: "The worst severity of the checks it fails. Clean for none.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]' }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: failed
+      type: detail
+      title: Failed checks
+      description: What to change for each to pass.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.checks
+      where: [{ path: success, op: neq, value: "true" }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Check, description: "What Trivy looks for.", path: title }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Found, path: messages }
+        - { header: How to fix it, path: remediation }
+        - { header: ID, path: checkID, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-infraassessmentreports
+spec:
+  target: { group: aquasecurity.github.io, resource: infraassessmentreports }
+  icon: server-cog
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Worst, description: "The worst severity of the checks it fails. Clean for none.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]' }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: failed
+      type: detail
+      title: Failed checks
+      description: What to change for each to pass.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.checks
+      where: [{ path: success, op: neq, value: "true" }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Check, description: "What Trivy looks for.", path: title }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Found, path: messages }
+        - { header: How to fix it, path: remediation }
+        - { header: ID, path: checkID, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-clusterinfraassessmentreports
+spec:
+  target: { group: aquasecurity.github.io, resource: clusterinfraassessmentreports }
+  icon: server-cog
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Worst, description: "The worst severity of the checks it fails. Clean for none.", path: $status, format: status }
+    - { header: Critical, path: $cells.Critical, format: number, align: right }
+    - { header: High, path: $cells.High, format: number, align: right }
+    - { header: Medium, path: $cells.Medium, format: number, align: right }
+    - { header: Low, path: $cells.Low, format: number, align: right }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]' }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  sort: { column: Critical, descending: true }
+  summary:
+    - { header: Worst, path: $status, format: status }
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: failed
+      type: detail
+      title: Failed checks
+      description: What to change for each to pass.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.checks
+      where: [{ path: success, op: neq, value: "true" }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Check, description: "What Trivy looks for.", path: title }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Found, path: messages }
+        - { header: How to fix it, path: remediation }
+        - { header: ID, path: checkID, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-sbomreports
+spec:
+  target: { group: aquasecurity.github.io, resource: sbomreports }
+  icon: scroll-text
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Namespace, path: metadata.namespace, format: namespace }
+    - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
+    - { header: Components, description: "Packages and libraries found in the image.", path: $cells.Components, format: number, align: right }
+    - { header: Dependencies, path: $cells.Dependencies, format: number, align: right, priority: 1 }
+    - header: Image
+      description: "The repository and tag scanned; one pinned by its digest has no tag."
+      format: mono
+      cases:
+        - { when: [{ path: $cells.Tag, op: exists }], value: "{{$cells.Repository}}:{{$cells.Tag}}" }
+        - { value: "{{$cells.Repository}}" }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]', priority: 1 }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  summary:
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
+    - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
+    - { header: Components, path: report.summary.componentsCount }
+    - { header: Dependencies, path: report.summary.dependenciesCount }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: components
+      type: detail
+      title: Components
+      description: The packages and libraries in the image.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.components.components
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Version, path: version, format: mono }
+        - { header: Type, path: type }
+        - { header: Licenses, template: "{{licenses[*].license.name ?? licenses[*].license.id ?? licenses[*].expression}}" }
+        - { header: Package URL, path: purl, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-clustersbomreports
+spec:
+  target: { group: aquasecurity.github.io, resource: clustersbomreports }
+  icon: scroll-text
+  columns:
+    - { header: Name, description: "What the report is of.", template: '{{metadata.labels["trivy-operator.resource.name"] ?? metadata.annotations["trivy-operator.resource.name"] ?? metadata.name}}', format: link, link: $detail }
+    - { header: Cluster, path: $cluster, format: cluster }
+    - { header: Components, description: "Packages and libraries found in the image.", path: $cells.Components, format: number, align: right }
+    - { header: Dependencies, path: $cells.Dependencies, format: number, align: right, priority: 1 }
+    - header: Image
+      description: "The repository and tag scanned; one pinned by its digest has no tag."
+      format: mono
+      cases:
+        - { when: [{ path: $cells.Tag, op: exists }], value: "{{$cells.Repository}}:{{$cells.Tag}}" }
+        - { value: "{{$cells.Repository}}" }
+    - { header: Kind, path: 'metadata.labels["trivy-operator.resource.kind"]', priority: 1 }
+    - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
+  summary:
+    - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
+    - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
+    - { header: Components, path: report.summary.componentsCount }
+    - { header: Dependencies, path: report.summary.dependenciesCount }
+    - { header: Scanner, template: "{{report.scanner.name}} {{report.scanner.version}}" }
+    - { header: Scanned, path: report.updateTimestamp, format: age }
+  overview:
+    - id: components
+      type: detail
+      title: Components
+      description: The packages and libraries in the image.
+      colSpan: 12
+      source: "{{object}}"
+      rows: report.components.components
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - { header: Version, path: version, format: mono }
+        - { header: Type, path: type }
+        - { header: Licenses, template: "{{licenses[*].license.name ?? licenses[*].license.id ?? licenses[*].expression}}" }
+        - { header: Package URL, path: purl, format: mono }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: View
+metadata:
+  name: trivy-clustercompliancereports
+spec:
+  target: { group: aquasecurity.github.io, resource: clustercompliancereports }
+  icon: clipboard-list
+  # Its printed cells alone, as the reports' lists: with `reportType: all` it holds every failure.
+  extraColumns:
+    - { header: Status, description: "Whether the cluster passes every check of it. Pending until its first run.", path: $status, format: status }
+    - { header: Fail, description: "Checks that failed, over every object checked.", path: $cells.Fail, format: number, align: right }
+    - { header: Pass, path: $cells.Pass, format: number, align: right }
+  summary:
+    - { header: Status, path: $status, format: status }
+    - { header: Title, path: spec.compliance.title }
+    - { header: Description, path: spec.compliance.description }
+    - { header: Version, path: spec.compliance.version }
+    - { header: Checks, template: "{{status.summary.failCount ?? 0}} failed, {{status.summary.passCount ?? 0}} passed" }
+    - { header: Runs, path: spec.cron, format: cron }
+    - { header: Last run, path: status.updateTimestamp, format: age }
+    - { header: Published at, path: "spec.compliance.relatedResources", format: link, link: "{{$value}}" }
+  overview:
+    - id: failing
+      type: detail
+      title: Controls that fail
+      description: Those at least one object fails, and how many times.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.summaryReport.controlCheck
+      where: [{ path: totalFail, op: exists }, { path: totalFail, op: neq, value: "0" }]
+      order: [{ path: severity, first: [CRITICAL, HIGH, MEDIUM, LOW, UNKNOWN] }, { path: totalFail, descending: true }]
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Control, path: name }
+        - { header: ID, path: id, format: mono }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Failed, path: totalFail, align: right }
+    - id: controls
+      type: detail
+      title: Controls
+      description: All it asks for, and the checks that tell.
+      colSpan: 12
+      source: "{{object}}"
+      rows: spec.compliance.controls
+      search: true
+      hideWhenEmpty: true
+      fields:
+        - { header: Control, path: name }
+        - { header: ID, path: id, format: mono }
+        - { header: Severity, path: severity, format: status, intents: { CRITICAL: critical, HIGH: warning, MEDIUM: neutral, LOW: neutral, UNKNOWN: neutral } }
+        - { header: Description, path: description }
+        - { header: Checks, path: "checks[*].id", format: mono }

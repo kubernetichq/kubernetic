@@ -81,12 +81,12 @@ spec:
   rules:
     - clusters: ["dev-*", "staging-*"]
       namespaces: [payments, "payments-pr-*"]
-      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
+      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh, aquasecurity.github.io]
       resources: ["*"]
       verbs: ["*"]
     - clusters: ["prod-*"]
       namespaces: [payments]
-      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh]
+      apiGroups: ["", apps, argoproj.io, tekton.dev, batch, autoscaling, autoscaling.k8s.io, keda.sh, eventing.keda.sh, http.keda.sh, networking.k8s.io, route.openshift.io, cert-manager.io, acme.cert-manager.io, monitoring.coreos.com, grafana.integreatly.org, opentelemetry.io, postgresql.cnpg.io, external-secrets.io, secrets-store.csi.x-k8s.io, bitnami.com, kyverno.io, wgpolicyk8s.io, templates.gatekeeper.sh, constraints.gatekeeper.sh, aquasecurity.github.io]
       resources: ["*"]
       verbs: [get, list, watch]
     # Production databases are read-only too, but the team can take a backup before a migration.
@@ -112,7 +112,7 @@ spec:
       resources: ["*"]
       verbs: [get, list, watch]
   ui:
-    pages: [payments, workloads, argo-rollouts, tekton, autoscaling, keda, events, monitoring, opentelemetry, cnpg, secrets-store, sealed-secrets, kyverno, gatekeeper, crossplane]
+    pages: [payments, workloads, argo-rollouts, tekton, autoscaling, keda, events, monitoring, opentelemetry, cnpg, secrets-store, sealed-secrets, kyverno, gatekeeper, trivy, crossplane]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy
@@ -218,7 +218,7 @@ spec:
       resources: ["*"]
       verbs: [patch]
   ui:
-    pages: [home, workloads, events, monitoring, opentelemetry, nodes, openshift, autoscaling, keda, karpenter, cluster-api, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, knative, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, strimzi, kyverno, gatekeeper, crossplane, payments, access]
+    pages: [home, workloads, events, monitoring, opentelemetry, nodes, openshift, autoscaling, keda, karpenter, cluster-api, storage, snapshots, velero, longhorn, gateway, traefik, istio, calico, cilium, metallb, knative, certificates, secrets-store, sealed-secrets, argocd, argo-rollouts, tekton, flux, cnpg, crunchy-postgres, strimzi, kyverno, gatekeeper, trivy, crossplane, payments, access]
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: AccessPolicy

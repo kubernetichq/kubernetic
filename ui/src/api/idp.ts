@@ -291,6 +291,25 @@ export interface Query {
    * not a select's options.
    */
   servedWith?: TypeRequirement
+  /**
+   * Only those an object owns, by their `ownerReferences`: what a controller
+   * writes about a workload (Trivy Operator's reports). In a widget's query,
+   * not a select's options.
+   */
+  ownedBy?: Owned
+}
+
+/** The owner of a list's objects: see `Query.ownedBy`. */
+export interface Owned {
+  /** Its uid: `{{object.metadata.uid}}`. */
+  uid: string
+  /**
+   * A type between the two, whose objects it owns and which own the listed
+   * ones: a Deployment's ReplicaSets. Listed by its metadata and cells, in
+   * the query's cluster and namespace, so its `where` reads only those: the
+   * ReplicaSet of the Deployment's current revision, by its annotation.
+   */
+  through?: { group: string; version: string; resource: string; where?: Where[] }
 }
 
 /**
@@ -666,6 +685,10 @@ export interface DetailWidget extends WidgetBase {
    * as `$object` (a canary's step: whether anything routes its traffic).
    */
   rows?: string
+  /** With `rows`: only the items that match, their paths read off the item: the vulnerabilities a version fixes. */
+  where?: Where[]
+  /** With `rows`: the order they start in, instead of the list's own: a report's critical findings first. */
+  order?: OrderBy[]
   /** With `rows`: a search box over them. */
   search?: boolean
   /**
@@ -674,7 +697,7 @@ export interface DetailWidget extends WidgetBase {
    * `$progress`: `Done`, `Current` or `Next`.
    */
   current?: string
-  /** Left out of the page while the object lists no `rows` (a history its controller's version doesn't keep) or, with no `rows`, has none of the `fields`. */
+  /** Left out of the page while the object lists no `rows`, or none that match (a history its controller's version doesn't keep) or, with no `rows`, has none of the `fields`. */
   hideWhenEmpty?: boolean
   emptyText?: string
 }
@@ -1057,6 +1080,8 @@ export interface DetailTab {
    * where it does, right after Overview, whatever this says.
    */
   placement?: "first" | "afterOverview"
+  /** Shown only where the object's cluster serves each of these types: what a tool says of a workload, where the tool runs. */
+  requires?: TypeRequirement[]
   widgets: Widget[]
 }
 

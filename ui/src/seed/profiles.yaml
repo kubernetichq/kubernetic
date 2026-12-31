@@ -67,6 +67,7 @@ spec:
         - page: sealed-secrets
         - page: kyverno
         - page: gatekeeper
+        - page: trivy
     - title: Portal
       items:
         - page: studio
