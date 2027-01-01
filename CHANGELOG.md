@@ -31,6 +31,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 - Typing in a long list, such as a form's select, keeps the best match in view:
   it could be scrolled out of sight under the search box.
+- A table in a card with no title, such as a Postgres cluster's Instances, no
+  longer has its search box against the card's top edge.
 - "What's new" stays closed once you close it: it opened again on leaving the
   Studio.
 - An operator's Subscription that is up to date no longer flips between

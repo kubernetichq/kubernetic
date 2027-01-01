@@ -496,7 +496,7 @@ export function DataTable<T>({
     >
       {hasToolbar && (
         // A container (`@container/toolbar`): what it holds is a few things, and a toolbar too narrow moves its menus into its "…".
-        <div className={cn("@container/toolbar flex items-center gap-2", inCard && "px-4")}>
+        <div className={cn("@container/toolbar flex items-center gap-2", inCard && "px-4", inCard && !edge.above && "pt-3")}>
           {searchText && (
             <SearchInput
               value={query}
