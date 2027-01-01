@@ -55,7 +55,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         entries: pages.map((p) =>
           entry({
             label: p.spec.title,
-            names: [p.metadata.name],
+            names: [p.metadata.name, ...(p.spec.keywords ?? [])],
             keywords: ["page"],
             icon: <DynamicIcon name={p.spec.icon} />,
             detail: sectionOf.get(p.metadata.name),

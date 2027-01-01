@@ -845,6 +845,8 @@ export type Widget =
 
 export interface PageSpec {
   title: string
+  /** Other words search finds it by: what the tool it is named after is for ("postgres" for CloudNativePG). */
+  keywords?: string[]
   description?: string
   icon?: string
   /**

@@ -292,7 +292,7 @@ function AddPageMenu({ pages, disabled, onAdd, onNew }: { pages: Page[]; disable
   const box = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
   const q = filter.trim().toLowerCase()
-  const shown = pages.filter((p) => p.spec.title.toLowerCase().includes(q) || p.metadata.name.toLowerCase().includes(q))
+  const shown = pages.filter((p) => [p.spec.title, p.metadata.name, ...(p.spec.keywords ?? [])].some((n) => n.toLowerCase().includes(q)))
   // A letter is the filter's, not the menu's own jump to an entry by its first letters.
   const typed = (e: ReactKeyboardEvent) => {
     if (!open || e.target === box.current || e.key.length !== 1 || e.key === " " || e.metaKey || e.ctrlKey || e.altKey) return
