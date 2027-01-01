@@ -1023,7 +1023,7 @@ metadata:
 spec:
   target: { group: "", resource: persistentvolumeclaims }
   icon: hard-drive
-  order: [{ path: $status, firstIntents: [critical] }]
+  order: [{ path: $status, firstIntents: [critical, warning] }]
   extraColumns:
     - { header: Capacity, description: "The size of the bound volume, else what the claim requests. The bar is how full it is, where the cluster's Prometheus reports it.", template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
   overview:
