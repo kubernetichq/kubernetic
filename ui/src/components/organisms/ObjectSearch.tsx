@@ -4,7 +4,7 @@ import { useNavigate } from "react-router"
 import { useResourceLists } from "@/api/hooks"
 import { useFleetDiscovery, useViews } from "@/api/idpHooks"
 import type { ClusterError, ClusterObject, ListQuery } from "@/api/types"
-import { useScopeControls, useScope } from "@/app/scope"
+import { useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { ColumnFilterChips, type ColumnFilterSpec } from "@/components/molecules/ColumnFilters"
 import { PartialErrorBanner } from "@/components/molecules/ErrorState"
@@ -18,21 +18,22 @@ import { paths } from "@/lib/routing"
 import { namespaceLabel, type Scope } from "@/lib/scope"
 
 /**
- * ⌘/: an object by its name, in the cluster and namespace the top bar says,
- * each a chip whose × searches beyond it, of the types whose View has a `search`. They are listed by their metadata
- * alone, once something is typed, and matched here. A type whose `search` is a
- * `link` is never listed: a row opens its list, filtered by what is typed.
+ * ⌘/: an object by its name, in the scope the user picked (its cluster and
+ * namespace each a chip, whose × searches beyond it), of the types whose View
+ * has a `search`. They are listed by their metadata alone, once something is
+ * typed, and matched here. A type whose `search` is a `link` is never listed:
+ * a row opens its list, filtered by what is typed.
  */
 export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boolean; onOpenChange: (o: boolean) => void; query: string; onQuery: (q: string) => void }) {
   const navigate = useNavigate()
   const { scope } = useScope()
-  const { shown } = useScopeControls()
-  // The top bar's place, less what was taken off it here: for this search alone, the top bar keeps its own.
+  // The scope picked, never where the screen on show is (an object's page): opening one doesn't narrow the next search.
+  // Less what was taken off it here, for this search alone.
   const [widened, setWidened] = useState<Partial<Scope>>({})
   useEffect(() => {
     if (!open) setWidened({})
   }, [open])
-  const at: Scope = { cluster: widened.cluster ?? shown.cluster, namespace: widened.namespace ?? shown.namespace }
+  const at: Scope = { cluster: widened.cluster ?? scope.cluster, namespace: widened.namespace ?? scope.namespace }
   const input = useRef<HTMLInputElement>(null)
   const { views } = useViews()
   const discovery = useFleetDiscovery(at.cluster)
@@ -80,7 +81,7 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
       : [],
   )
 
-  // The list as the top bar says it: bare where that is the scope, which then applies.
+  // Bare where it is the scope, which then applies.
   const toList = (t: { group: string; version: string; resource: string }) =>
     paths.list(
       { group: t.group, version: t.version, resource: t.resource, cluster: at.cluster === scope.cluster ? undefined : at.cluster },
