@@ -13,7 +13,7 @@ import { typesOf } from "@/lib/anyType"
 import { onWindowKey } from "@/lib/frame"
 import { SearchFooter } from "@/components/molecules/SearchFooter"
 import { joinNamespaces, splitNamespaces } from "@/lib/names"
-import { matchObjects, MIN_QUERY, OBJECT_LIMIT } from "@/lib/objectSearch"
+import { matchObjects, OBJECT_LIMIT } from "@/lib/objectSearch"
 import { modHeld } from "@/lib/platform"
 import { paths } from "@/lib/routing"
 import { namespaceLabel, type Scope } from "@/lib/scope"
@@ -21,10 +21,10 @@ import { namespaceLabel, type Scope } from "@/lib/scope"
 /**
  * ⌘/: an object by its name, in the scope the user picked (its cluster and
  * namespace each a chip, whose × searches beyond it), of the types whose View
- * has a `search`. They are listed by their metadata alone, once something is
- * typed, and matched here. A type whose `search` is a `link` is never listed:
- * a row opens its list, filtered by what is typed. The bar at its foot leads
- * to ⌘K (`onPages`).
+ * has a `search`. They are listed by their metadata alone once it opens, each
+ * type's first shown, and matched here as a name is typed. A type whose
+ * `search` is a `link` is never listed: a row opens its list, filtered by what
+ * is typed. The bar at its foot leads to ⌘K (`onPages`).
  */
 export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { open: boolean; onOpenChange: (o: boolean) => void; query: string; onQuery: (q: string) => void; onPages: () => void }) {
   const navigate = useNavigate()
@@ -40,10 +40,6 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
   const { views } = useViews()
   const discovery = useFleetDiscovery(at.cluster)
   const q = query.trim()
-
-  // Once asked for, kept while it is open: typing anew lists nothing again.
-  const [wanted, setWanted] = useState(false)
-  useEffect(() => setWanted((w) => open && (w || q.length >= MIN_QUERY)), [open, q])
 
   useEffect(
     () =>
@@ -68,7 +64,7 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
   )
   const listed = types.filter((t) => !t.view.search!.link)
   const lists = useResourceLists(
-    wanted
+    open
       ? listed.map(
           ({ type, view }): ListQuery => ({
             cluster: at.cluster,
@@ -91,10 +87,9 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
       q,
     )
 
-  const asked = wanted && q.length >= MIN_QUERY
-  const loading = asked && (!discovery.data || lists.some((l) => l?.isPending))
+  const loading = open && (!discovery.data || lists.some((l) => l?.isPending))
   // All at once: cmdk selects what comes first, which Enter opens, and would stay on a row the rest came in above.
-  const ready = asked && !loading
+  const ready = open && !loading
   // The types stay in their order, whatever matches best: what runs is found in one place, over a Namespace of its name.
   const groups = ready
     ? listed
@@ -157,21 +152,24 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
             })}
             {found.length > OBJECT_LIMIT && (
               <CommandItem value={`all ${type.group}/${type.resource}`} onSelect={() => go(toList(type))} className="text-muted-foreground">
-                <ListFilter /> {found.length} match: open the {type.kind} list
+                <ListFilter /> {q ? `${found.length} match` : `All ${found.length}`}: open the {type.kind} list
               </CommandItem>
             )}
           </CommandGroup>
         ))}
-        {ready && !groups.length && <p className="px-3 py-4 text-center text-sm text-muted-foreground">No {listed.map((t) => t.type.kind).join(", ")} named like “{q}”.</p>}
-        {loading && <p className="px-3 py-4 text-center text-sm text-muted-foreground">Searching…</p>}
-        {!asked && <p className="px-3 py-4 text-center text-sm text-muted-foreground">{types.length ? `Finds a ${listed.map((t) => t.type.kind).join(", ")} by its name.` : "Nothing to search here."}</p>}
+        {ready && !groups.length && (
+          <p className="px-3 py-4 text-center text-sm text-muted-foreground">
+            {listed.length ? `No ${listed.map((t) => t.type.kind).join(", ")}${q ? ` named like “${q}”` : " here"}.` : "Nothing to search here."}
+          </p>
+        )}
+        {loading && <p className="px-3 py-4 text-center text-sm text-muted-foreground">{q ? "Searching…" : "Loading…"}</p>}
         {links.length > 0 && (
           <CommandGroup>
             {links.map(({ type, view }) => (
               <CommandItem key={`${type.group}/${type.resource}`} value={`list ${type.group}/${type.resource}`} onSelect={() => go(toList(type))}>
                 <DynamicIcon name={view.icon ?? iconForKind(type.kind, type.group)} />
                 <span className="min-w-0 truncate">
-                  Search the {type.kind} list for “{q}”
+                  {q ? `Search the ${type.kind} list for “${q}”` : `Open the ${type.kind} list`}
                 </span>
               </CommandItem>
             ))}
