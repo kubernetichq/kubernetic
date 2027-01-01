@@ -12,7 +12,7 @@ const HOLLOW: Record<Tone, string> = { warning: "border-status-warning", critica
 
 /** One of them: filled once ready, else hollow, in the color of why not. */
 export function ReadyBox({ ready, tone }: { ready: boolean; tone: Tone }) {
-  return <span aria-hidden className={cn("size-2.5 shrink-0 rounded-[3px]", ready ? "bg-status-good" : cn("border-[1.5px]", HOLLOW[tone]))} />
+  return <span aria-hidden className={cn("size-3 shrink-0 rounded-[3px]", ready ? "bg-status-good" : cn("border-[1.5px]", HOLLOW[tone]))} />
 }
 
 /**
@@ -36,9 +36,9 @@ export function RatioBoxes({ ready, want, of = "ready", intent, details }: { rea
             Array.from({ length: total }, (_, i) => <ReadyBox key={i} ready={i < ready} tone={tone} />)
           ) : (
             // As wide as ten boxes; what isn't ready is never too little to see.
-            <span aria-hidden className="flex h-2.5 w-34 gap-0.5">
+            <span aria-hidden className="flex h-3 w-39 gap-0.5">
               {ready > 0 && <span className="rounded-[3px] bg-status-good" style={{ flex: `${ready} 1 0` }} />}
-              {ready < want && <span className={cn("min-w-2.5 rounded-[3px] border-[1.5px]", HOLLOW[tone])} style={{ flex: `${want - ready} 1 0` }} />}
+              {ready < want && <span className={cn("min-w-3 rounded-[3px] border-[1.5px]", HOLLOW[tone])} style={{ flex: `${want - ready} 1 0` }} />}
             </span>
           )}
         </span>
