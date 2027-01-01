@@ -1,22 +1,14 @@
 import type { ReactNode } from "react"
 import type { Intent } from "@/api/idp"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { toneOf, type Tone } from "@/lib/ratio"
 import { cn } from "@/lib/utils"
 
 /** More than these are a bar: boxes past it are counted, not seen. */
 const MAX_BOXES = 10
 
-type Tone = "warning" | "critical" | "neutral"
-
 /** Filled or hollow says it without the color. */
 const HOLLOW: Record<Tone, string> = { warning: "border-status-warning", critical: "border-status-critical", neutral: "border-muted-foreground/60" }
-
-/** What isn't ready: as the object's status reads; quiet where it finished (a completed pod), else red once none is ready. */
-function toneOf(intent: Intent | undefined, ready: number): Tone {
-  if (intent === "critical") return "critical"
-  if (intent === "info" || intent === "neutral") return "neutral"
-  return intent === "warning" || ready > 0 ? "warning" : "critical"
-}
 
 /**
  * Ready of wanted (`2/3`) as a box each, those ready first and filled, the
