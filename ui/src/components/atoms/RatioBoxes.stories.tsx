@@ -10,7 +10,9 @@ export const SomeReady: Story = { args: { ready: 2, intent: "warning" } }
 export const NoneReady: Story = { args: { ready: 0, intent: "critical" } }
 /** A completed pod: nothing is wrong. */
 export const Finished: Story = { args: { ready: 0, want: 1, intent: "info" } }
-/** Over five, a meter. */
+/** Up to ten are a box each. */
+export const Six: Story = { args: { ready: 6, want: 6 } }
+/** Over ten, a bar. */
 export const Many: Story = { args: { ready: 48, want: 50, intent: "warning" } }
 export const ScaledDown: Story = { args: { ready: 0, want: 0, intent: "neutral" } }
 /** More ready than wanted, while a rollout goes on. */
