@@ -36,4 +36,10 @@ export const PastedPodName: Story = {
 }
 
 export const Empty: Story = { args: { initial: "" } }
-export const NothingFound: Story = { args: { initial: "no-such-thing" } }
+/** Nor is a name that only begins as another (the namespace `argo`) a match: it is no pod's. */
+export const NothingFound: Story = {
+  args: { initial: "argo-foobar" },
+  play: async () => {
+    await screen.findByText(/named like/)
+  },
+}

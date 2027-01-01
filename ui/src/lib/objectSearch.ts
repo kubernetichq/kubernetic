@@ -9,8 +9,15 @@ interface Named {
 }
 
 /**
+ * What a controller adds to its name for a pod's: a ReplicaSet's hash and a
+ * random end (`-7d9f8c6b5-x2k4p`, in the letters Kubernetes draws from: no
+ * vowels, so a word is none), a CronJob's time and one, a StatefulSet's number.
+ */
+const GENERATED = /^(-([bcdfghjklmnpqrstvwxz2456789]{5,10}|\d+)){1,2}$/
+
+/**
  * How well a name matches: itself (5), its beginning (4), the name what was
- * typed is made from (3: a pod's, pasted whole, finds its Deployment), a part
+ * typed is generated from (3: a pod's, pasted whole, finds its Deployment), a part
  * of it that begins so (2), each word typed somewhere in it (1), or not (0).
  */
 export function nameMatch(name: string, query: string): number {
@@ -18,7 +25,7 @@ export function nameMatch(name: string, query: string): number {
   if (!q) return 0
   if (name === q) return 5
   if (name.startsWith(q)) return 4
-  if (q.startsWith(`${name}-`)) return 3
+  if (q.startsWith(name) && GENERATED.test(q.slice(name.length))) return 3
   if (name.split(/[-.]/).some((part) => part.startsWith(q))) return 2
   return q.split(/\s+/).every((w) => name.includes(w)) ? 1 : 0
 }
