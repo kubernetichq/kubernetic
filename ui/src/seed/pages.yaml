@@ -148,6 +148,7 @@ spec:
       type: cards
       colSpan: 12
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.com, version: v1alpha1, resource: forms }
+      onlyAvailable: true
       card:
         title: spec.title
         subtitle: spec.description

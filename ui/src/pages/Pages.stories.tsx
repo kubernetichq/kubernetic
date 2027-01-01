@@ -157,6 +157,10 @@ export const ResourceDetailForbidden: Story = {
   parameters: { persona: "sam", routePath: "/r/:cluster/:group/:version/:resource/:namespace/:name", route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web" },
 }
 export const Create: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/namespace" } }
+/** Self-service where no cluster runs CloudNativePG or Argo: their forms aren't offered. */
+export const SelfServiceWithoutPostgres: Story = { render: () => <PageViewPage />, parameters: { routePath: "/p/:page", route: "/p/self-service", fakeBackend: { uninstalled: ["postgresql.cnpg.io", "argoproj.io"] } } }
+/** A form reached by its URL though no cluster serves what it creates. */
+export const CreateNotInstalled: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/postgres-cluster", fakeBackend: { uninstalled: ["postgresql.cnpg.io"] } } }
 /** The Postgres cluster template: a CloudNativePG Cluster and, optionally, its daily backup schedule. */
 export const CreatePostgresCluster: Story = { render: () => <CreatePage />, parameters: { routePath: "/create/:form", route: "/create/postgres-cluster" } }
 export const Explore: Story = { render: () => <ExplorePage />, parameters: { routePath: "/explore/:cluster", route: "/explore/prod-eu-west-1" } }

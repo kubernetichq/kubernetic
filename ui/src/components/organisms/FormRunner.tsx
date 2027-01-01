@@ -1,5 +1,5 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, CircleCheck, FilePen, Lock, RotateCcw, TriangleAlert } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useMemo, useRef, useState } from "react"
 import { Link, useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parseAllDocuments, stringify } from "yaml"
@@ -26,6 +26,7 @@ import { renderDeep, renderString } from "@/lib/template"
 import { toastCreated } from "./createdToast"
 import { useItemsFrom } from "./useItemsFrom"
 import { useSealing } from "./useSealing"
+import { useOpeningFocus } from "@/lib/useOpeningFocus"
 import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
 import { randomUUID } from "@/lib/uuid"
@@ -134,8 +135,6 @@ export function FormRunner({
   // Moved to another step, its first field takes the typing, as the autofocus one does on opening.
   const [moved, setMoved] = useState(false)
   const typable = (f: FieldSpec) => (f.type === "text" || f.type === "number" || f.type === "textarea") && !locked.has(f.name) && !f.generate
-  // The first field marked autofocus that can take typing; a locked one (editing) can't.
-  const focused = (current.fields.find((f) => f.autofocus && typable(f)) ?? (moved ? current.fields.find(typable) : undefined))?.name
   const [submitted, setSubmitted] = useState(false)
   const navigate = useNavigate()
   const [created, setCreated] = useState<{ cluster: string; objects: K8sObject[] }>()
@@ -157,6 +156,13 @@ export function FormRunner({
   useItemsFrom(form.spec.fields, rendered, (filled) => setValues((s) => ({ ...s, ...filled })))
   // Asked now: its `when` holds, and a list of another object's entries has some.
   const isAsked = (f: FieldSpec) => matchesWhere(rendered, f.when) && (!f.itemsFrom || (Array.isArray(values[f.name]) && (values[f.name] as unknown[]).length > 0))
+  // The first field marked autofocus that can take typing; a locked one (editing) can't.
+  const autofocus = current.fields.find((f) => f.autofocus && typable(f))
+  // Opening a new one, a required field before it that is still empty comes first: a namespace the top bar doesn't say.
+  const unfilled = autofocus && !edit && !moved ? current.fields.slice(0, current.fields.indexOf(autofocus)).find((f) => f.required && !f.generate && isAsked(f) && (values[f.name] ?? "") === "") : undefined
+  const focused = (unfilled ?? autofocus ?? (moved ? current.fields.find(typable) : undefined))?.name
+  const root = useRef<HTMLFormElement>(null)
+  useOpeningFocus(root, autofocus && !edit && !moved && !preview ? `field-${focused}` : undefined)
   const targetCluster = String(renderString(form.spec.cluster, ctx) ?? "")
   const discovery = useDiscovery(targetCluster || undefined)
   // Editing: each template rendered now and as the form opened, against the objects it created.
@@ -285,6 +291,7 @@ export function FormRunner({
               {i > 0 && <ChevronRight className="size-3.5 text-muted-foreground/60" aria-hidden />}
               <button
                 type="button"
+                tabIndex={0}
                 onClick={() => goTo(i)}
                 disabled={!reachable(i) || create.isPending}
                 aria-current={i === at ? "step" : undefined}
@@ -443,11 +450,11 @@ export function FormRunner({
 
   if (layout === "compact") {
     return (
-      <form className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), last ? submit() : next())} noValidate>
+      <form ref={root} className="flex flex-col gap-4" onSubmit={(e) => (e.preventDefault(), last ? submit() : next())} noValidate>
         {fields}
         {feedback}
         <Collapsible>
-          <CollapsibleTrigger className="group flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
+          <CollapsibleTrigger tabIndex={0} className="group flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground">
             <ChevronDown className="size-3.5 transition-transform group-data-[state=closed]:-rotate-90" /> Preview YAML ({manifests.length})
           </CollapsibleTrigger>
           <CollapsibleContent className="pt-2">
@@ -463,7 +470,7 @@ export function FormRunner({
   return (
     <div className={cn("grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]", fill && "xl:h-full xl:grid-rows-[minmax(0,1fr)]")}>
       {/* Filling, the fields scroll alone; the padding keeps focus rings clear of its edge. */}
-      <form className={cn("flex flex-col gap-6", fill && "xl:-m-1 xl:overflow-y-auto xl:p-1")} onSubmit={(e) => (e.preventDefault(), last ? submit() : next())} noValidate>
+      <form ref={root} className={cn("flex flex-col gap-6", fill && "xl:-m-1 xl:overflow-y-auto xl:p-1")} onSubmit={(e) => (e.preventDefault(), last ? submit() : next())} noValidate>
         {fields}
         {feedback}
         {submitBar}

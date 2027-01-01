@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import { focusShown } from "@/lib/focusShown"
 import { cn } from "@/lib/utils"
 
 /** What takes typing: a field, a picker, or an editor. */
@@ -44,7 +45,8 @@ export function LargeDialog({
           e.preventDefault()
           const content = e.currentTarget as HTMLElement
           const field = content.querySelector<HTMLElement>(FIELDS)
-          ;(field ?? content).focus()
+          if (field) focusShown(field)
+          else content.focus()
         }}
         className={cn(
           "flex flex-col gap-0 p-0 sm:max-w-none",

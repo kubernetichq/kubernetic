@@ -16,19 +16,33 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   pick, and asks whether each install plan waits for approval. It offers the
   namespaces operators can be installed in, starting at one for the whole
   cluster.
-- A new Postgres cluster (CloudNativePG) can go without backups: turn them off
-  and the form asks for no bucket.
+- A new Postgres cluster (CloudNativePG) can go without backups, and does unless
+  you turn them on: the form then asks for a bucket.
 - The Postgres cluster form offers Postgres 19, and the latest minor of 18, 17
   and 16. The newest is listed first and picked by default.
 
 ### Changed
 
+- A new Postgres cluster (CloudNativePG) starts small: one instance, a 10Gi
+  volume and no backups.
+- The Postgres page is now CloudNativePG, after the operator it shows, as Crunchy
+  Postgres is, and so are its forms: "New CloudNativePG cluster". Searching
+  "postgres" still finds them: a page or a form may have `keywords` that search
+  finds it by.
+- Search and Self-service offer only the forms for what at least one of your
+  clusters runs, as the sidebar does with pages.
+- Search names a form as its title is written: "New Argo CD application", not
+  "New argo cd application".
 - An install plan waiting for approval has Approve as its page's main button;
   Edit is in the menu beside it. Views can do the same for an action of their
   own, with `primary`.
 
 ### Fixed
 
+- Tab reaches a form's pickers, switches and buttons, and every dialog's
+  buttons, in Safari and the macOS app: it went from one text field to the next.
+- A form opens on its namespace, or its cluster, while that is still to be
+  picked, rather than on the field after it.
 - Typing in a long list, such as a form's select, keeps the best match in view:
   it could be scrolled out of sight under the search box.
 - A table in a card with no title, such as a Postgres cluster's Instances, no

@@ -58,6 +58,8 @@ function Button({
   return (
     <Comp
       data-slot="button"
+      // WebKit tabs to text fields alone, unless a control says it is to be tabbed to (or macOS's "Keyboard navigation" is on).
+      tabIndex={0}
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}

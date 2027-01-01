@@ -1,11 +1,12 @@
 import { Link } from "react-router"
-import { useAnyResourceList } from "@/api/idpHooks"
-import type { CardsWidget as CardsWidgetSpec } from "@/api/idp"
+import { useAnyResourceList, useServedTypes } from "@/api/idpHooks"
+import type { CardsWidget as CardsWidgetSpec, Form } from "@/api/idp"
 import { DynamicIcon } from "@/components/atoms/DynamicIcon"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { Skeleton } from "@/components/ui/skeleton"
 import { getPath } from "@/lib/path"
+import { formRequires, unmetRequirements } from "@/lib/requires"
 import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnHref } from "../CellValue"
@@ -19,7 +20,12 @@ export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
   const list = useAnyResourceList(missing.length ? null : query)
   const filters = useActiveFilters(widget.filterBy)
-  const items = (list.data?.items ?? []).filter((o) => matchesWhere(o, query.where) && matchesWhere(o, filters.where))
+  const served = useServedTypes()
+  // Until the Clusters say what is served, none: a card never shows and then goes.
+  const isPending = list.isPending || (!!widget.onlyAvailable && !served.settled)
+  const items = (list.data?.items ?? []).filter(
+    (o) => matchesWhere(o, query.where) && matchesWhere(o, filters.where) && (!widget.onlyAvailable || !unmetRequirements(formRequires(o as unknown as Form), served).length),
+  )
   const c = widget.card
   return (
     <WidgetFrame title={widget.title} description={widget.description} bare={!widget.title} actions={filters.active.length ? <FilterChips active={filters.active} onClear={filters.clear} /> : undefined}>
@@ -31,7 +37,7 @@ export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
         <div className="flex flex-col gap-3">
           {list.data && !list.isError && <PartialErrorBanner errors={list.data.errors} />}
           <div className="grid grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-3">
-            {list.isPending
+            {isPending
               ? Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-36 rounded-xl" />)
               : items.map((o) => {
                   const href = c.link ? columnHref({ header: "", link: c.link }, o, query) : undefined

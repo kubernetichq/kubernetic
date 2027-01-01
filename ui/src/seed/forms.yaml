@@ -131,6 +131,8 @@ metadata:
   name: payments-preview
 spec:
   title: Payments preview environment
+  requires:
+    - { group: argoproj.io, resource: applications }
   description: Spin up the payments stack for a pull request, deployed by Argo CD into its own namespace.
   icon: git-pull-request
   category: Delivery

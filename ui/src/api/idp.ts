@@ -635,6 +635,8 @@ export interface ChartTrend {
 export interface CardsWidget extends WidgetBase {
   type: "cards"
   query: Query
+  /** Of a list of Forms, only those whose types some cluster serves: a catalog of what can be created. */
+  onlyAvailable?: boolean
   /** IDs of selectable stats and charts whose active filter also applies. */
   filterBy?: string[]
   card: {
@@ -845,6 +847,8 @@ export type Widget =
 
 export interface PageSpec {
   title: string
+  /** Other words search finds it by: what the tool it is named after is for ("postgres" for CloudNativePG). */
+  keywords?: string[]
   description?: string
   icon?: string
   /**
@@ -927,6 +931,7 @@ export interface FieldSpec {
   /**
    * Focused when the form opens, so typing starts there: the first thing to
    * type, usually the name. One per form, on a `text`, `number` or `textarea`.
+   * A required field before it that is still empty (the namespace) comes first.
    */
   autofocus?: boolean
   /**
@@ -1475,6 +1480,8 @@ export interface FormStep {
 
 export interface FormSpec {
   title: string
+  /** Other words search finds it by, as a Page's. */
+  keywords?: string[]
   description?: string
   icon?: string
   category?: string
@@ -1489,6 +1496,12 @@ export interface FormSpec {
    * Rollout with a canary, one with blue-green. Unset: any of its kind.
    */
   edits?: Where[]
+  /**
+   * Types it needs besides its `target`'s, which counts by itself: those of a
+   * Form with no target. Until at least one cluster serves each, search and
+   * Self-service leave it out; it stays reachable by URL and in the Studio.
+   */
+  requires?: TypeRequirement[]
   fields: FieldSpec[]
   /**
    * Asks the fields a step at a time, in this order, rather than all at once.

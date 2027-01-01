@@ -143,6 +143,11 @@ spec:
   is left out of the sidebar and ⌘K, like a Page no Profile lists. It stays
   reachable by URL, where it says which types are missing, and the Studio
   lists and edits it as usual. It grants and denies nothing.
+- **Forms go by the type they create.** A Form whose `target` no cluster
+  serves is left out of ⌘K and the Self-service catalog (a `cards` widget's
+  `onlyAvailable`), and says so when reached by URL. That is no guess, as a
+  Page's queries would be: a Form has one target. One with none, or that needs
+  more, says it in `requires`. The Studio lists every Form.
 - **Widgets take the same `requires`.** A Page that isn't about the tool
   (Home, a team's page) can drop its Argo CD stat without dropping the Page.
   The Studio canvas still shows such widgets so they can be edited.

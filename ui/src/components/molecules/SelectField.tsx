@@ -94,11 +94,13 @@ export function SelectField({
             id={id}
             type="button"
             role="combobox"
+            // Said for WebKit, as a Button's is.
+            tabIndex={0}
             aria-expanded={open}
             aria-describedby={describedBy}
             aria-label={label || id ? undefined : placeholder}
             disabled={disabled}
-            className="flex h-8 w-full min-w-0 items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-left text-[13px] whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
+            className="flex h-8 w-full min-w-0 items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-left text-[13px] whitespace-nowrap transition-colors outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 data-focus-shown:border-ring data-focus-shown:ring-3 data-focus-shown:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-input/30 dark:hover:bg-input/50"
           >
             <span className={cn("flex min-w-0 items-center gap-1.5 truncate", !selected && "text-muted-foreground")}>{selected ? labelOf(selected) : placeholder}</span>
             <ChevronDownIcon className="pointer-events-none size-4 shrink-0 text-muted-foreground" />

@@ -3753,7 +3753,7 @@ function fakeClusterPhase(cluster: string, q: RangeQuery): PromMatrix {
 
 /**
  * CloudNativePG's `cnpg_collector_postgres_version{cluster,full}`, which
- * each instance exports, counted as the Postgres page counts it: Postgres
+ * each instance exports, counted as the CloudNativePG page counts it: Postgres
  * clusters by the major of `full` (`count by (major) (count by (namespace,
  * cluster, major) …)`). A cluster counts while one of its instance pods ran
  * (those gone too, until they went), at its image's version; a hibernated
@@ -4138,7 +4138,7 @@ function pgoInstances(cluster: string, q: RangeQuery) {
 
 /**
  * CloudNativePG's `cnpg_collector_up{cluster}`, which each instance exports
- * (1 while it reaches Postgres), as the Postgres page asks it: `max by
+ * (1 while it reaches Postgres), as the CloudNativePG page asks it: `max by
  * (namespace, cluster)`, a series per Postgres cluster, while one of its
  * instances ran (absent while none did, as when no exporter is scraped).
  * Postgres stops answering now and then: on some days a few minutes, at a
