@@ -152,11 +152,18 @@ spec:
       colSpan: 12
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.com, version: v1alpha1, resource: forms }
       onlyAvailable: true
+      search: true
+      groupBy: spec.category
+      # What most people come for first, then the tools' own by name.
+      order:
+        - { path: spec.category, first: [Applications, Platform, Databases, Storage, Secrets, Delivery] }
+        - { path: spec.category }
+        - { path: metadata.name, first: [web-service, namespace, postgres-cluster, argocd-application] }
+        - { path: spec.title }
       card:
         title: spec.title
         subtitle: spec.description
         icon: spec.icon
-        status: spec.category
         link: "/create/{{metadata.name}}"
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
