@@ -97,7 +97,7 @@ const CRITICAL = new Set([
   "subnetsnotfound", "securitygroupsnotfound", "launchfailed", "multiplenodesfound",
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
   // A container the kubelet can't create or start
-  "createcontainererror", "runcontainererror", "invalidimagename", "errimageneverpull", "starterror", "containercannotrun",
+  "evicted", "containerstatusunknown", "createcontainererror", "runcontainererror", "invalidimagename", "errimageneverpull", "starterror", "containercannotrun",
   "errimagepull", "lost", "oomkilled", "unavailable", "expired", "forbidden",
   // Flux reasons
   "buildfailed", "reconciliationfailed", "healthcheckfailed", "artifactfailed", "installfailed", "upgradefailed",
@@ -143,7 +143,10 @@ export function intentOf(value: unknown, overrides?: Record<string, Intent>): In
   if (value == null || value === "") return "neutral"
   const s = String(value)
   if (overrides?.[s]) return overrides[s]
-  const k = s.toLowerCase()
+  // kubectl's, of a pod: what an init container is at (`Init:CrashLoopBackOff`, `Init:0/2`), and one that ended with no reason.
+  const k = s.toLowerCase().replace(/^init:/, "")
+  if (/^(exitcode|signal):/.test(k)) return "critical"
+  if (k !== s.toLowerCase() && /^\d+\/\d+$/.test(k)) return "warning"
   if (GOOD.has(k)) return "good"
   if (INFO.has(k)) return "info"
   if (WARNING.has(k)) return "warning"

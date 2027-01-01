@@ -11,14 +11,16 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Tables show what is ready at a glance.** Ready is a box for each container or
   replica, filled for those ready and hollow for those not, in the color of the
   status (over ten, a bar). Hovering a pod's names each container and what it
-  is doing. Sorting by Ready puts the least ready first, as Pods now are at
-  first: failing ones on top. How long ago a pod last restarted counts on. Yes and no are marks, and zeros and empty
+  is doing. Sorting by Ready puts the least ready first. How long ago a pod last
+  restarted counts on. Yes and no are marks, and zeros and empty
   values are dimmed. A View's or a Page's columns can be shown the same ways, in
   the Studio too.
 - **See why from the status.** Hovering a status that isn't well says why, in a
   table and on an object's page: a container's error and last exit code, what
   keeps a pod from being scheduled, the message of the condition behind it, or
   else its last warning event.
+- **Failing pods come first** in every list of pods, until you sort by a column.
+  A View's `order` does the same for any type.
 - **Open what you just created.** The message shown after creating something, by
   a form, from YAML or with an action such as a CronJob's "Run now", has an
   "Open" button that goes to it.

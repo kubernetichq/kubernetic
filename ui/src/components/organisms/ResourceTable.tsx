@@ -99,7 +99,7 @@ export function ResourceTable({
   pageSize = 10,
   fill,
   groupBy,
-  order,
+  order: ownOrder,
   search = true,
   initialSearch,
   toolbar,
@@ -137,7 +137,7 @@ export function ResourceTable({
   fill?: boolean
   /** A path the rows are grouped by at first (`TableWidget.groupBy`); the viewer picks another column, or none, from the table's menu. */
   groupBy?: string
-  /** The order the rows start in (`TableWidget.order`), in place of its view's `sort`, before any column the viewer sorts by. */
+  /** The order the rows start in (`TableWidget.order`), in place of its view's `sort` and `order`, before any column the viewer sorts by. */
   order?: OrderBy[]
   /** The search box, and the column filters beside it. */
   search?: boolean
@@ -164,6 +164,7 @@ export function ResourceTable({
     return any && types.length ? { ...types[0], namespaced: types.some((t) => t.namespaced) } : types[0]
   }, [query, discovery.data, any])
   const view = useView(query.group, query.resource)
+  const order = ownOrder?.length ? ownOrder : view?.spec.order
   const fanOut = query.cluster.includes("*")
 
   // Metadata-only, as far as what the table reads is known before its list: its own columns, its
@@ -375,7 +376,7 @@ export function ResourceTable({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   [cols, allCols, query, any && discovery.data, usage, metrics, usedOf, objectHref])
 
-  const sortId = !order?.length && view?.spec.sort ? dataColumns.find((c) => c.header === view.spec.sort!.column)?.id : undefined
+  const sortId = !ownOrder?.length && view?.spec.sort ? dataColumns.find((c) => c.header === view.spec.sort!.column)?.id : undefined
   const defaultSort: Sort | undefined = sortId === undefined ? undefined : { id: sortId, dir: view!.spec.sort!.descending ? -1 : 1 }
 
   const namespaced = type?.namespaced ?? true
