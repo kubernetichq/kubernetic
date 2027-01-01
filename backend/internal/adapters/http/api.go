@@ -367,8 +367,9 @@ func register(api huma.API, svc *app.Service, opts Options) {
 	}, func(ctx context.Context, in *struct {
 		ObjectPath
 		Container string `query:"container" required:"true"`
+		Previous  bool   `query:"previous" doc:"The logs of its run before it last restarted, as kubectl logs --previous gives."`
 	}) (*body[[]string], error) {
-		lines, err := svc.Logs(ctx, in.ref(), in.Container)
+		lines, err := svc.Logs(ctx, in.ref(), in.Container, in.Previous)
 		if err != nil {
 			return nil, toHTTP(err)
 		}

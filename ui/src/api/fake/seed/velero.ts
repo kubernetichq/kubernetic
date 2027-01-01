@@ -194,7 +194,7 @@ export function veleroObjects(c: ClusterSeed, ctx: BuildCtx, objs: K8sObject[]):
       const pod = makePod(t, job, job.spec.template, `${name}-${t.r.hash(5)}`, "Running", Date.now() - from)
       pod.status.phase = "Succeeded"
       pod.status.conditions = pod.status.conditions.map((x: { type: string }) => (x.type === "Ready" || x.type === "ContainersReady" ? { ...x, status: "False", reason: "PodCompleted" } : x))
-      pod.status.containerStatuses = pod.status.containerStatuses.map((x: object) => ({ ...x, ready: false, started: false, restartCount: 0, state: { terminated: { exitCode: 0, reason: "Completed", startedAt: iso(from), finishedAt: iso(to) } } }))
+      pod.status.containerStatuses = pod.status.containerStatuses.map((x: object) => ({ ...x, ready: false, started: false, restartCount: 0, lastState: undefined, state: { terminated: { exitCode: 0, reason: "Completed", startedAt: iso(from), finishedAt: iso(to) } } }))
       out.push(job, pod)
     }
   }

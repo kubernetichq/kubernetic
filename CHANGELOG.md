@@ -23,6 +23,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **See why a pod is failing.** A pod's page lists its containers: what each is
   doing, its restarts, how it last ended with its exit code, and a link to its
   logs. Init containers are listed too, and the Logs tab now reads theirs.
+- **Logs from before a restart.** Once a container has restarted, Logs can show
+  what its previous run wrote, as `kubectl logs --previous` does; its last exit
+  on the pod's page opens it.
 
 ### Changed
 

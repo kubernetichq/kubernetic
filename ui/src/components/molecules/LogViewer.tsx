@@ -230,6 +230,7 @@ export function LogViewer({
   toolbar,
   title = "Logs",
   source,
+  ended,
   fill,
   className,
 }: {
@@ -241,6 +242,8 @@ export function LogViewer({
   /** What full screen is titled, e.g. the pod and container. */
   title?: string
   source?: string
+  /** What wrote it has ended (a container's previous run): nothing is followed. */
+  ended?: boolean
   fill?: boolean
   className?: string
 }) {
@@ -338,7 +341,7 @@ export function LogViewer({
         )}
       </div>
       <div className="ml-auto flex items-center gap-2 pb-0.5">
-        <span className="text-xs text-muted-foreground">{follow ? "Following — live" : "Paused — scrolled up"}</span>
+        <span className="text-xs text-muted-foreground">{ended ? "Ended" : follow ? "Following live" : "Paused, scrolled up"}</span>
         <Tooltip>
           <TooltipTrigger asChild>
             <Button variant="ghost" size="icon-sm" aria-label={fullscreen ? "Exit full screen" : "Full screen"} onClick={() => setFullscreen(!fullscreen)}>

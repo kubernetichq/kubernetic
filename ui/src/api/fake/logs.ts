@@ -17,15 +17,15 @@ import { isVeleroServer, veleroLogLine } from "./seed/velero"
 const PATHS = ["/", "/api/cart", "/api/products?page=2", "/api/checkout", "/healthz", "/static/app.3f9a1c.js", "/api/payments/intents", "/api/search?q=shoes"]
 const LEVELS = ["info", "info", "info", "info", "debug", "warn"]
 
-/** Plausible log lines for a pod's container, derived from its image. `reconciled` is what Flux's and Argo CD's controllers and Velero's server there write about. */
-export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObject[] = [], tail = 1000): string[] {
+/** Plausible log lines for a pod's container, derived from its image, the last written at `until`. `reconciled` is what Flux's and Argo CD's controllers and Velero's server there write about. */
+export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObject[] = [], tail = 1000, until = Date.now()): string[] {
   const r = rng(`${pod.metadata.uid}/${container}`)
   const init = pod.spec.initContainers?.find((x: { name: string }) => x.name === container)
   const c = init ?? pod.spec.containers.find((x: { name: string }) => x.name === container) ?? pod.spec.containers[0]
   const image: string = c?.image ?? ""
   const waiting = pod.status?.containerStatuses?.find((s: { name: string }) => s.name === container)?.state?.waiting?.reason
   const lines: string[] = []
-  const now = Date.now()
+  const now = until
   const n = Math.min(tail, 160)
   // Increasing, as a container writes them, so several pods' lines interleave.
   const step = r.int(800, 9000)

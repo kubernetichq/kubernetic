@@ -93,8 +93,10 @@ type ClusterAPI interface {
 	Patch(ctx context.Context, ref domain.ObjectRef, patch map[string]any) (domain.Object, error)
 	Delete(ctx context.Context, ref domain.ObjectRef) error
 
-	// Logs returns the last tail lines of a container, each prefixed with its RFC 3339 timestamp.
-	Logs(ctx context.Context, ref domain.ObjectRef, container string, tail int) ([]string, error)
+	// Logs returns the last tail lines of a container, each prefixed with its
+	// RFC 3339 timestamp; with previous, those of its run before it last
+	// restarted (400 when there is none, or its log is gone).
+	Logs(ctx context.Context, ref domain.ObjectRef, container string, previous bool, tail int) ([]string, error)
 	// FollowLogs streams a container's log lines as it writes them, each
 	// prefixed with its RFC 3339 timestamp, to fn: from since (zero: now), at
 	// most tail lines back. It returns nil when the container stops writing or

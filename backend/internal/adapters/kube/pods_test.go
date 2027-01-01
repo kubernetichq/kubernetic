@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -50,12 +51,29 @@ func TestLogs(t *testing.T) {
 		return true, &runtime.Unknown{Raw: []byte("line1\nline2\n")}, nil
 	})
 	ref := domain.ObjectRef{Namespace: "prod", Name: "web"}
-	got, err := c.Logs(context.Background(), ref, "app", 100)
+	got, err := c.Logs(context.Background(), ref, "app", false, 100)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(got, []string{"line1", "line2"}) {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestLogsPrevious(t *testing.T) {
+	for _, previous := range []bool{false, true} {
+		c, typed, _ := objectsTestCluster(t, nil)
+		var opts *corev1.PodLogOptions
+		typed.PrependReactor("get", "pods", func(a ktesting.Action) (bool, runtime.Object, error) {
+			opts, _ = a.(ktesting.GenericAction).GetValue().(*corev1.PodLogOptions)
+			return true, &runtime.Unknown{Raw: []byte("line1\n")}, nil
+		})
+		if _, err := c.Logs(context.Background(), domain.ObjectRef{Namespace: "prod", Name: "web"}, "app", previous, 100); err != nil {
+			t.Fatal(err)
+		}
+		if opts == nil || opts.Previous != previous || opts.Container != "app" {
+			t.Fatalf("previous %v: asked with %+v", previous, opts)
+		}
 	}
 }
 
@@ -65,7 +83,7 @@ func TestLogsError(t *testing.T) {
 		return true, nil, apierrors.NewNotFound(schema.GroupResource{Resource: "pods"}, "web")
 	})
 	ref := domain.ObjectRef{Namespace: "prod", Name: "web"}
-	_, err := c.Logs(context.Background(), ref, "app", 100)
+	_, err := c.Logs(context.Background(), ref, "app", false, 100)
 	if domain.StatusOf(err) != 404 {
 		t.Fatalf("got %v", err)
 	}

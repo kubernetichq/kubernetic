@@ -88,8 +88,8 @@ export interface Backend {
   patchStatus(ref: ObjectRef, status: Record<string, unknown>): Promise<ClusterObject>
   /** DELETE …/{name}?namespace= */
   remove(ref: ObjectRef): Promise<void>
-  /** GET …/pods/{name}/log?namespace=&container= — the last lines, each prefixed with its timestamp. */
-  logs(ref: ObjectRef, container: string): Promise<string[]>
+  /** GET …/pods/{name}/log?namespace=&container= — the last lines, each prefixed with its timestamp. `previous` (&previous=true): those of its run before it last restarted, 400 when they are gone. */
+  logs(ref: ObjectRef, container: string, previous?: boolean): Promise<string[]>
   /**
    * GET /api/clusters/{cluster}/pods/{namespace}/{name}/exec?container=&command=,
    * upgraded to a WebSocket the backend relays to the cluster as the user.
@@ -193,7 +193,7 @@ export const api: Backend = {
   patch: (ref, patch) => current().patch(ref, patch),
   patchStatus: (ref, status) => current().patchStatus(ref, status),
   remove: (ref) => current().remove(ref),
-  logs: (ref, container) => current().logs(ref, container),
+  logs: (ref, container, previous) => current().logs(ref, container, previous),
   exec: (ref, container, command) => current().exec(ref, container, command),
   licenses: () => current().licenses(),
   portForwards: () => current().portForwards(),

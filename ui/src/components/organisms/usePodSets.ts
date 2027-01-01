@@ -8,7 +8,14 @@ import { renderTopology } from "@/lib/topology"
 export const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
 /** Those that run before them, sidecars included: they have logs too. */
 export const initContainersOf = (pod: K8sObject): string[] => pod.spec?.initContainers?.map((c: { name: string }) => c.name) ?? []
-export const waitingOf = (pod: K8sObject, container: string | undefined) => [...(pod.status?.containerStatuses ?? []), ...(pod.status?.initContainerStatuses ?? [])].find((c: { name: string }) => c.name === container)?.state?.waiting
+const statusOf = (pod: K8sObject, container: string | undefined) => [...(pod.status?.containerStatuses ?? []), ...(pod.status?.initContainerStatuses ?? [])].find((c: { name: string }) => c.name === container)
+export const waitingOf = (pod: K8sObject, container: string | undefined) => statusOf(pod, container)?.state?.waiting
+/** How a container's run before its last restart ended, and its restarts: undefined where it has had none. */
+export const previousRunOf = (pod: K8sObject, container: string | undefined): { reason: string; restarts: number } | undefined => {
+  const status = statusOf(pod, container)
+  const ended = status?.lastState?.terminated
+  return ended && status.restartCount ? { reason: `${ended.reason ?? "Terminated"} (${ended.exitCode})`, restarts: status.restartCount } : undefined
+}
 /** The container kubectl picks when none is named: the one the pod's annotation says, else its first. */
 export const defaultContainer = (pod: K8sObject): string | undefined => {
   const named = pod.metadata.annotations?.["kubectl.kubernetes.io/default-container"]

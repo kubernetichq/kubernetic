@@ -74,10 +74,12 @@ spec:
             - { when: [{ path: state.waiting, op: exists }], value: "{{state.waiting.reason ?? 'Waiting'}}" }
         - { header: Restarts, path: restartCount, align: right }
         - header: Last exit
-          description: "Why it last ended, and its exit code: 137 is killed (OOMKilled: over its memory limit), 143 is asked to stop."
+          description: "Why it last ended, and its exit code: 137 is killed (OOMKilled: over its memory limit), 143 is asked to stop. It opens what that run wrote."
           cases:
             - { when: [{ path: state.terminated, op: exists }], value: "{{state.terminated.reason ?? 'Terminated'}} ({{state.terminated.exitCode}})" }
             - { when: [{ path: lastState.terminated, op: exists }], value: "{{lastState.terminated.reason ?? 'Terminated'}} ({{lastState.terminated.exitCode}})" }
+          format: link
+          link: "/r/{{$object.$cluster}}/core/v1/pods/{{$object.metadata.namespace}}/{{$object.metadata.name}}?tab=logs&container={{name}}&previous=true"
         - { header: Ended, template: "{{state.terminated.finishedAt ?? lastState.terminated.finishedAt}}", format: age }
         - { header: Message, description: "What it left on ending, else why it waits.", template: "{{state.terminated.message ?? lastState.terminated.message ?? state.waiting.message}}" }
         - { header: Logs, template: View logs, format: link, link: "/r/{{$object.$cluster}}/core/v1/pods/{{$object.metadata.namespace}}/{{$object.metadata.name}}?tab=logs&container={{name}}" }
@@ -100,10 +102,12 @@ spec:
             - { when: [{ path: state.waiting, op: exists }], value: "{{state.waiting.reason ?? 'Waiting'}}" }
         - { header: Restarts, path: restartCount, align: right }
         - header: Last exit
-          description: "Why it last ended, and its exit code: 137 is killed (OOMKilled: over its memory limit), 143 is asked to stop."
+          description: "Why it last ended, and its exit code: 137 is killed (OOMKilled: over its memory limit), 143 is asked to stop. It opens what that run wrote."
           cases:
             - { when: [{ path: state.terminated, op: exists }], value: "{{state.terminated.reason ?? 'Terminated'}} ({{state.terminated.exitCode}})" }
             - { when: [{ path: lastState.terminated, op: exists }], value: "{{lastState.terminated.reason ?? 'Terminated'}} ({{lastState.terminated.exitCode}})" }
+          format: link
+          link: "/r/{{$object.$cluster}}/core/v1/pods/{{$object.metadata.namespace}}/{{$object.metadata.name}}?tab=logs&container={{name}}&previous=true"
         - { header: Ended, template: "{{state.terminated.finishedAt ?? lastState.terminated.finishedAt}}", format: age }
         - { header: Message, description: "What it left on ending, else why it waits.", template: "{{state.terminated.message ?? lastState.terminated.message ?? state.waiting.message}}" }
         - { header: Logs, template: View logs, format: link, link: "/r/{{$object.$cluster}}/core/v1/pods/{{$object.metadata.namespace}}/{{$object.metadata.name}}?tab=logs&container={{name}}" }

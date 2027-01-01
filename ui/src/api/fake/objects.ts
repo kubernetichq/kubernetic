@@ -222,14 +222,20 @@ export function setPodState(r: Rng, pod: K8sObject, state: PodState) {
         phase: "Running",
         podIP: ip,
         conditions: [cond("Initialized", "True"), cond("Ready", "True"), cond("ContainersReady", "True"), cond("PodScheduled", "True")],
-        containerStatuses: containers.map((c) => ({
-          name: c.name,
-          image: c.image,
-          ready: true,
-          started: true,
-          restartCount: r.next() < 0.15 ? r.int(1, 3) : 0,
-          state: { running: { startedAt: started } },
-        })),
+        containerStatuses: containers.map((c) => {
+          const restartCount = r.next() < 0.15 ? r.int(1, 3) : 0
+          // Halfway through its life, when it has restarted.
+          const at = restartCount ? new Date((Date.parse(started) + Date.now()) / 2).toISOString() : started
+          return {
+            name: c.name,
+            image: c.image,
+            ready: true,
+            started: true,
+            restartCount,
+            state: { running: { startedAt: at } },
+            ...(restartCount ? { lastState: { terminated: { exitCode: 1, reason: "Error", startedAt: started, finishedAt: at } } } : {}),
+          }
+        }),
       }
       return
     case "ContainerCreating":
