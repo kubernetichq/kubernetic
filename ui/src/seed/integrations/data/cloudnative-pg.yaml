@@ -683,7 +683,7 @@ metadata:
 spec:
   title: CloudNativePG cluster
   keywords: [cnpg, postgres, postgresql]
-  description: A highly available Postgres cluster run by CloudNativePG, with a primary, streaming replicas and, if you want them, WAL archiving and daily backups to object storage.
+  description: "A Postgres cluster run by CloudNativePG: a single instance, or a primary with streaming replicas. WAL archiving and daily backups to object storage are optional."
   icon: database
   category: Databases
   target: { group: postgresql.cnpg.io, resource: clusters }
@@ -692,7 +692,7 @@ spec:
     - { name: placement, title: Placement, description: "Where the cluster runs, and what it is called there." }
     - { name: postgres, title: Postgres, description: "The instances, the version, and the database the application connects to." }
     - { name: resources, title: Resources, description: "What each instance gets. Every instance gets the same: any may become the primary." }
-    - { name: backups, title: Backups, description: "WAL archiving and base backups to object storage, for point-in-time recovery. Without them, only its replicas protect the data." }
+    - { name: backups, title: Backups, description: "WAL archiving and base backups to object storage, for point-in-time recovery. Without them, only replicas protect the data, and a single instance has none." }
   fields:
     - { name: cluster, label: Cluster, type: cluster, required: true, step: placement }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: placement }
@@ -706,7 +706,7 @@ spec:
       patternMessage: Lowercase letters, digits and dashes; at most 42 characters.
       help: "Services are <name>-rw (the primary), <name>-ro (replicas) and <name>-r (any instance)."
       step: placement
-    - { name: instances, label: Instances, type: number, default: 3, min: 1, max: 5, help: "One primary; the rest are streaming replicas, spread across zones. Use 3 in production.", step: postgres }
+    - { name: instances, label: Instances, type: number, default: 1, min: 1, max: 5, help: "One primary; the rest are streaming replicas, spread across zones. Use 3 in production.", step: postgres }
     - name: version
       label: Postgres version
       type: select
@@ -720,11 +720,11 @@ spec:
       step: postgres
     - { name: database, label: Application database, type: text, default: app, pattern: "^[a-z_][a-z0-9_]{0,62}$", step: postgres }
     - { name: owner, label: Owner role, type: text, default: app, pattern: "^[a-z_][a-z0-9_]{0,62}$", help: "Its credentials land in the Secret <name>-app.", step: postgres }
-    - { name: storage, label: Data volume, type: select, options: [10Gi, 20Gi, 50Gi, 100Gi, 250Gi], default: 20Gi, step: resources }
+    - { name: storage, label: Data volume, type: select, options: [10Gi, 20Gi, 50Gi, 100Gi, 250Gi], default: 10Gi, step: resources }
     - { name: cpu, label: CPU request, type: select, options: [250m, 500m, "1", "2", "4"], default: 500m, step: resources }
     - { name: memory, label: Memory, type: select, options: [512Mi, 1Gi, 2Gi, 4Gi, 8Gi, 16Gi], default: 2Gi, help: Used as both request and limit., step: resources }
     - { name: maxConnections, label: max_connections, type: select, options: ["100", "200", "300", "500", "1000"], default: "200", help: Put a pooler in front rather than going much higher., step: resources }
-    - { name: backups, label: Back up to object storage, type: boolean, default: true, path: spec.backup.barmanObjectStore, help: "To a Google Cloud Storage bucket, through GKE's Workload Identity. Elsewhere, turn it off and set spec.backup for your storage in the YAML.", step: backups }
+    - { name: backups, label: Back up to object storage, type: boolean, default: false, path: spec.backup.barmanObjectStore, help: "To a Google Cloud Storage bucket, through GKE's Workload Identity. Elsewhere, leave it off and set spec.backup for your storage in the YAML.", step: backups }
     - { name: bucket, label: Backup bucket, type: text, required: true, placeholder: "gs://acme-pg-backups-staging", help: "WALs are archived here continuously; base backups too. Access is through the cluster's Workload Identity.", when: [{ path: backups, op: eq, value: "true" }], step: backups }
     - { name: retention, label: Keep backups for, type: select, options: [7d, 14d, 30d, 90d], default: 14d, help: "Empty: all are kept.", when: [{ path: backups, op: eq, value: "true" }], step: backups }
     - { name: scheduled, label: Daily base backup (02:00 UTC), type: boolean, default: true, when: [{ path: backups, op: eq, value: "true" }], step: backups }
