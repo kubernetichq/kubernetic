@@ -283,7 +283,7 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Revision, path: 'metadata.annotations["rollout.argoproj.io/revision"]', align: right }
         - { header: Status, path: $status, format: status }
-        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
         - { header: Image, path: "spec.template.spec.containers[*].image", format: mono }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: pods
@@ -658,7 +658,7 @@ spec:
       fields:
         - { header: Name, path: name, format: mono }
         - { header: Status, path: status, format: status }
-        - { header: Ready, template: "{{readyReplicas ?? 0}}/{{replicas ?? 0}}", align: right }
+        - { header: Ready, template: "{{readyReplicas ?? 0}}/{{replicas ?? 0}}", format: ratio }
         - { header: Available, path: availableReplicas, align: right }
         - { header: Message, path: message }
     - id: analyses

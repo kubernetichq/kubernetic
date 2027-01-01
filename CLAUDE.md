@@ -894,6 +894,11 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`{{start}}/{{end}}`), `cron` (in words on hover) and `nextRun` (none while
   the object is paused or not valid); a form's cron field says
   `format: cron`, never a pattern of its own.
+  A `status` column whose value is True or False says the state its header
+  names (`lib/stateWord.ts`: Ready, NotReady; `Refs resolved` is Resolved),
+  so name such a header by its state; one whose False is nothing wrong
+  (Suspended, Default) is `format: boolean`. Ready and Desired printed as two
+  counts are one ratio (`readyOfDesired`).
   Printed cells get a format by their column's name or type (`tableColumn` in
   `lib/columns.ts`), never by the object's type: `x/y` is a `ratio` (boxes,
   coloured by the row's `$status`, alike for every type, the figure on hover),

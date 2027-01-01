@@ -214,8 +214,8 @@ spec:
     - { header: ScaleTargetKind, path: status.scaleTargetKind, format: mono, priority: 1 }
     - { header: ScaleTargetName, description: "The workload it scales.", path: spec.scaleTargetRef.name, format: link, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
     - { header: Active, description: "Whether a trigger asks for replicas now. While none does, it scales down to its minimum, which may be zero.", path: "status.conditions[type=Active].status", format: status, intents: { "True": good, "False": neutral, Unknown: neutral } }
-    - { header: Fallback, description: "Its triggers can't be read, so it runs the replicas its fallback names.", path: "status.conditions[type=Fallback].status", format: status, intents: { "True": warning, "False": neutral, Unknown: neutral } }
-    - { header: Paused, description: "Paused by annotation, in full or in one direction.", path: "status.conditions[type=Paused].status", format: status, intents: { "True": warning, "False": neutral, Unknown: neutral } }
+    - { header: Fallback, description: "Its triggers can't be read, so it runs the replicas its fallback names.", path: "status.conditions[type=Fallback].status", format: boolean }
+    - { header: Paused, description: "Paused by annotation, in full or in one direction.", path: "status.conditions[type=Paused].status", format: boolean }
     - { header: Authentications, path: status.authenticationsTypes, priority: 1 }
     - { header: Last active, description: "When a trigger last asked for replicas.", path: status.lastActiveTime, format: age, priority: 1 }
   summary:
@@ -476,7 +476,7 @@ spec:
   order: [{ path: $cells.Ready, firstIntents: [critical] }]
   extraColumns:
     - { header: Active, description: "Whether a trigger has work for a Job now.", path: "status.conditions[type=Active].status", format: status, intents: { "True": good, "False": neutral, Unknown: neutral } }
-    - { header: Paused, description: "Paused by annotation: it starts no Jobs.", path: "status.conditions[type=Paused].status", format: status, intents: { "True": warning, "False": neutral, Unknown: neutral } }
+    - { header: Paused, description: "Paused by annotation: it starts no Jobs.", path: "status.conditions[type=Paused].status", format: boolean }
     - { header: Authentications, path: status.authenticationsTypes, priority: 1 }
     - { header: Last active, description: "When a trigger last had work.", path: status.lastActiveTime, format: age }
   summary:

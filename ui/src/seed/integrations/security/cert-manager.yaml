@@ -460,8 +460,8 @@ spec:
     - { header: Reason, path: status.reason }
     - { header: Type, path: spec.type }
     - { header: Domain, path: spec.dnsName, format: mono }
-    - { header: Presented, template: "{{status.presented ?? false}}", format: status, intents: { "true": good, "false": neutral } }
-    - { header: Processing, template: "{{status.processing ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+    - { header: Presented, template: "{{status.presented ?? false}}", format: boolean }
+    - { header: Processing, template: "{{status.processing ?? false}}", format: boolean }
     - { header: HTTP-01 ingress class, path: spec.solver.http01.ingress.ingressClassName, format: mono }
     - { header: Order, path: "metadata.ownerReferences[0].name", format: mono }
     - { header: Token, path: spec.token, format: mono }

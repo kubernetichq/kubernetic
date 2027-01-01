@@ -287,7 +287,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
         - { header: Severity, path: spec.eventSeverity }
-        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
     - id: providers
       type: table
       title: Providers
@@ -301,7 +301,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Type, path: spec.type }
         - { header: Channel, path: spec.channel, format: mono }
-        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
     - id: receivers
       type: table
       title: Receivers
@@ -385,8 +385,8 @@ spec:
     - { header: Variables from, path: "spec.postBuild.substituteFrom[*].name", format: link, ref: spec.postBuild.substituteFrom, refType: { group: "", kind: ConfigMap } }
     - { header: Target namespace, path: spec.targetNamespace, format: namespace }
     - { header: Interval, path: spec.interval, format: mono }
-    - { header: Prune, template: "{{spec.prune ?? false}}", format: status, intents: { "true": good, "false": neutral } }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Prune, template: "{{spec.prune ?? false}}", format: boolean }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
   overview:
     - id: history
       type: detail
@@ -490,7 +490,7 @@ spec:
     - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: helm.toolkit.fluxcd.io, kind: HelmRelease } }
     - { header: Values from, path: "spec.valuesFrom[*].name", format: link, ref: spec.valuesFrom, refType: { group: "", kind: ConfigMap } }
     - { header: Failures, description: "Installs and upgrades that failed since one last succeeded.", path: status.failures }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
   overview:
     - id: history
       type: detail
@@ -1073,13 +1073,13 @@ spec:
     - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
     - { header: Severity, description: "The least severe events it sends: info sends errors too.", template: "{{spec.eventSeverity ?? 'info'}}", format: status, intents: { info: info, error: critical } }
     - { header: Events of, description: "The kinds of object whose events it sends.", path: "spec.eventSources[*].kind" }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
   summary:
     - { header: Provider, path: spec.providerRef.name, format: link, ref: spec.providerRef, refType: { group: notification.toolkit.fluxcd.io, kind: Provider } }
     - { header: Severity, template: "{{spec.eventSeverity ?? 'info'}}", format: status, intents: { info: info, error: critical } }
     - { header: Only messages matching, path: spec.inclusionList, format: mono }
     - { header: Except those matching, path: spec.exclusionList, format: mono }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
   overview:
     - id: sources
       type: detail
@@ -1138,13 +1138,13 @@ spec:
     - { header: Type, path: spec.type }
     - { header: Channel, path: spec.channel, format: mono }
     - { header: Address, path: spec.address, format: mono }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
   summary:
     - { header: Type, path: spec.type }
     - { header: Channel, path: spec.channel, format: mono }
     - { header: Address, path: spec.address, format: mono }
     - { header: Credentials, description: "The Secret it reads its address or token from.", path: spec.secretRef.name, format: link, ref: spec.secretRef, refType: { group: "", kind: Secret } }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
   overview:
     - id: alerts
       type: table

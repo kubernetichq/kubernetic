@@ -97,13 +97,13 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
-        - { header: Ready, template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
+        - { header: Ready, template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", format: ratio }
         - { header: Primary, path: status.currentPrimary, format: mono }
         - { header: Image, path: spec.imageName, format: mono }
         - { header: Storage, path: spec.storage.size }
         - { header: CPU, path: $usage.cpu, pods: "cnpg.io/cluster={{metadata.name}},cnpg.io/podRole=instance" }
         - { header: Memory, path: $usage.memory, pods: "cnpg.io/cluster={{metadata.name}},cnpg.io/podRole=instance" }
-        - { header: WAL archiving, path: "status.conditions[type=ContinuousArchiving].status", format: status }
+        - { header: WAL archiving, path: "status.conditions[type=ContinuousArchiving].reason", format: status, intents: { ContinuousArchivingSuccess: good } }
         - { header: Last backup, path: status.lastSuccessfulBackup, format: age }
     - id: pg-detail
       type: detail
@@ -152,7 +152,7 @@ spec:
       fields:
         - { header: Role, path: name, format: mono }
         - { header: Ensure, path: ensure, format: status, intents: { present: good, absent: neutral } }
-        - { header: Login, template: "{{login ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+        - { header: Login, template: "{{login ?? false}}", format: boolean }
         - { header: Member of, path: inRoles }
         - { header: Connection limit, template: "{{connectionLimit ?? -1}}", align: right }
         - { header: Password secret, path: passwordSecret.name, format: mono }
@@ -201,7 +201,7 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Schedule, path: spec.schedule, format: mono }
-        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
         - { header: Last run, path: status.lastScheduleTime, format: age }
     - id: poolers
       type: table
@@ -258,7 +258,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "The operator's view of the cluster: healthy, or what it is doing (failing over, upgrading, creating a replica…).", path: $status, format: status }
-    - { header: Ready, description: "Postgres instances that are ready, of the instances it wants.", template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", align: right }
+    - { header: Ready, description: "Postgres instances that are ready, of the instances it wants.", template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", format: ratio }
     - { header: Primary, description: "The instance that takes writes.", path: status.currentPrimary, format: mono }
     - { header: Image, description: "The PostgreSQL image, which sets its version.", path: spec.imageName, format: mono }
     - { header: Storage, description: "The data volume size of each instance.", path: spec.storage.size }
@@ -396,7 +396,7 @@ spec:
           fields:
             - { header: Role, path: name, format: mono }
             - { header: Ensure, path: ensure, format: status, intents: { present: good, absent: neutral } }
-            - { header: Login, template: "{{login ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+            - { header: Login, template: "{{login ?? false}}", format: boolean }
             - { header: Member of, path: inRoles }
             - { header: Connection limit, template: "{{connectionLimit ?? -1}}", align: right }
             - { header: Password secret, path: passwordSecret.name, format: mono }
@@ -450,7 +450,7 @@ spec:
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
             - { header: Schedule, path: spec.schedule, format: mono }
-            - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+            - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
             - { header: Last run, path: status.lastScheduleTime, format: age }
     - id: databases
       label: Databases
@@ -561,14 +561,14 @@ spec:
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Postgres, description: "The Postgres cluster it backs up.", path: spec.cluster.name, format: mono }
     - { header: Schedule, description: "When it backs up, in cron syntax with seconds.", path: spec.schedule, format: mono }
-    - { header: Suspended, description: "Suspended schedules start no new backups.", template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Suspended, description: "Suspended schedules start no new backups.", template: "{{spec.suspend ?? false}}", format: boolean }
     - { header: Last run, description: "When it last started a backup.", path: status.lastScheduleTime, format: age }
   summary:
     - { header: Postgres cluster, path: spec.cluster.name, format: mono }
     - { header: Schedule, path: spec.schedule, format: mono }
     - { header: Method, path: spec.method }
     - { header: Target, path: spec.target }
-    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+    - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
     - { header: Last run, path: status.lastScheduleTime, format: age }
     - { header: Next run, path: status.nextScheduleTime, format: mono }
   actions:

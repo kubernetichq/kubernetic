@@ -907,7 +907,7 @@ spec:
         - { header: Profile, path: metadata.name, format: link, link: $detail }
         - { header: Title, path: spec.displayName }
         - { header: Sections, path: spec.sections.length, align: right }
-        - { header: Default, template: "{{spec.default ?? false}}", format: status, intents: { "true": info, "false": neutral } }
+        - { header: Default, template: "{{spec.default ?? false}}", format: boolean }
         - { header: Origin, template: "{{$builtIn ?? 'own'}}", format: status, intents: { original: info, customized: warning, own: neutral } }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
@@ -940,8 +940,8 @@ spec:
         - { header: For, template: "{{spec.subjects[0].name ?? 'Everyone'}}", format: mono }
         - { header: Sections, path: spec.sections.length, align: right }
         - { header: Order, path: spec.order, align: right }
-        - { header: Default, template: "{{spec.default ?? false}}", format: status, intents: { "true": info, "false": neutral } }
-        - { header: Explore, template: "{{spec.explore ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+        - { header: Default, template: "{{spec.default ?? false}}", format: boolean }
+        - { header: Explore, template: "{{spec.explore ?? false}}", format: boolean }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: Page
@@ -964,7 +964,7 @@ spec:
         - { header: Subject, template: "{{spec.subjects[0].kind}}: {{spec.subjects[0].name}}", format: mono }
         - { header: Description, path: spec.description }
         - { header: Rules, path: spec.rules.length, align: right }
-        - { header: Studio, template: "{{spec.ui.studio ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+        - { header: Studio, template: "{{spec.ui.studio ?? false}}", format: boolean }
     - id: clusters
       type: table
       title: Registered clusters

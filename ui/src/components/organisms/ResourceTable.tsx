@@ -37,7 +37,7 @@ import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
 import { ratioFinished, ratioOf, ratioRank } from "@/lib/ratio"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
-import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
+import { CellValue, columnText, columnValue, valueText, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
 import { readsNewest, useNewest, withoutNewest } from "./useNewest"
@@ -240,7 +240,8 @@ export function ResourceTable({
       const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
       // Ticking back what was unticked is no change.
       const changed = selected.length !== initial.length || selected.some((v) => !initial.includes(v))
-      return options ? [{ id: c.header, label: c.header, options, selected, changed, matches: (o: ClusterObject) => matchesColumnFilter(columnValue(c, o), selected) }] : []
+      const format = (v: string) => valueText(c, v) || "None"
+      return options ? [{ id: c.header, label: c.header, options: options.map((o) => ({ ...o, label: format(o.value) })), format, selected, changed, matches: (o: ClusterObject) => matchesColumnFilter(columnValue(c, o), selected) }] : []
     })
     // Labels and annotations, whatever columns are shown: `$` keeps their ids apart from a column's header.
     const ofMetadata = (["labels", "annotations"] as const).flatMap((field) => {
@@ -532,7 +533,7 @@ export function ResourceTable({
         fill={fill}
         group={grouping}
         initialSearch={initialSearch}
-        searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
+        searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => valueText(c, columnText(c, o)))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable && onSelect ? (o, reason) => onSelect(o && withoutNewest(o), reason) : undefined}
         onRowsChange={rowsChanged}

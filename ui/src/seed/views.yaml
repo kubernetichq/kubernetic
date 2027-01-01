@@ -1434,7 +1434,7 @@ spec:
     - { header: Display name, path: spec.displayName }
     - { header: Description, path: spec.description }
     - { header: Order, path: spec.order }
-    - { header: Cluster explorer, template: "{{spec.explore ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - { header: Cluster explorer, template: "{{spec.explore ?? false}}", format: boolean }
   tabs:
     - id: sidebar
       label: Sidebar

@@ -15,9 +15,9 @@ import { hasReason, reasonAt, warningAbout } from "@/lib/statusReason"
  * for whole, while the tooltip is open; so are its namespace's events, where
  * it gives no reason itself and isn't held on purpose.
  */
-export function ObjectStatus({ value, intents, obj, objRef, path = "$status" }: { value: string; intents?: Record<string, Intent>; obj: K8sObject; /** To ask for it by: with none, only what `obj` holds is said. */ objRef?: ObjectRef; /** Where the value is read. */ path?: string }) {
+export function ObjectStatus({ value, label = value, intents, obj, objRef, path = "$status" }: { value: string; /** What the badge says, where that isn't the value: a True's `Ready`. */ label?: string; intents?: Record<string, Intent>; obj: K8sObject; /** To ask for it by: with none, only what `obj` holds is said. */ objRef?: ObjectRef; /** Where the value is read. */ path?: string }) {
   const intent = intentOf(value, intents)
-  const badge = (why?: ReactNode) => <StatusBadge value={value} intent={intent} why={why} />
+  const badge = (why?: ReactNode) => <StatusBadge value={label} intent={intent} why={why} />
   if (intent === "good" || intent === "info" || !hasReason(path)) return badge()
   // What is wrong, or on its way: its events may say why. A word of no such meaning (a Service's type) needs no reason.
   const events = (intent === "warning" || intent === "critical") && !HELD.has(value)
