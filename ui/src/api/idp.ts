@@ -639,6 +639,12 @@ export interface CardsWidget extends WidgetBase {
   onlyAvailable?: boolean
   /** IDs of selectable stats and charts whose active filter also applies. */
   filterBy?: string[]
+  /** A search box over them: by what a card says, its object's name and its `spec.keywords`. */
+  search?: boolean
+  /** Path whose values each get a heading, the cards that have it beneath (`spec.category`). Headings come as `order` brings their first card. */
+  groupBy?: string
+  /** What comes first, instead of the list's own order: by name. */
+  order?: OrderBy[]
   card: {
     title: string
     subtitle?: string

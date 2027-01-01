@@ -46,7 +46,7 @@ export function shortcutGroups(tabs = drawsWindowBar()): Group[] {
     {
       title: "Tables",
       shortcuts: [
-        { keys: one("/"), label: "Search the table" },
+        { keys: one("/"), label: "Search the table, or the cards" },
         { keys: [["T"], ["⇧", "T"]], label: "Next or previous table" },
         { keys: one("V"), label: "Open the table full screen" },
         { keys: one("↑", "↓"), label: "Move between rows" },

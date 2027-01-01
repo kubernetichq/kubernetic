@@ -26,6 +26,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Logs from before a restart.** Once a container has restarted, Logs can show
   what its previous run wrote, as `kubectl logs --previous` does; its last exit
   on the pod's page opens it.
+- **Find what to create on Self-service.** It has a search box (`/`), by name,
+  description or category, and groups its forms by category, applications and
+  namespaces first. A Page's Cards widget can do the same: `search`, `groupBy`
+  and `order`, in the Studio too.
 - The user menu links to the documentation.
 
 ### Changed

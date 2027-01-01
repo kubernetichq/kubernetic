@@ -367,6 +367,9 @@ export function WidgetInspector({ widget, page, onChange }: { widget: Widget; pa
           <Field label="Filtered by">
             <FilterByPicker widget={widget} page={page} onChange={onChange} />
           </Field>
+          <SwitchField label="Search box" checked={widget.search} onChange={(search) => set({ search: search || undefined })} />
+          <TextField label="Group by (path)" value={widget.groupBy} onChange={(groupBy) => set({ groupBy: groupBy || undefined })} mono hint="A heading per value. e.g. spec.category" />
+          <YamlField label="Order cards by" value={widget.order} onChange={(order) => set({ order: order as typeof widget.order })} rows={3} hint="Each {path, first: [values that lead], descending}; unset, by name. Groups come as their first card does." />
         </Section>
       )}
 

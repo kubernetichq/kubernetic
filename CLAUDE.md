@@ -774,6 +774,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
 - A Form is offered (⌘K, Self-service) only while some cluster serves its
   `target` (`formRequires`, `useAvailableForms`); one with no `target` says what
   it needs in `requires`. The Studio lists them all.
+- Self-service is a `cards` widget over the Forms (`search`, `groupBy` the
+  form's `category`, `order`): a new form needs only its `category`, one there
+  already where it fits. What leads the page is the widget's `order`, never code.
 - Two projects may share an API group (Argo CD and Argo Rollouts,
   `argoproj.io`): a Page `requires` a resource of its own, never the group.
   And two types may share a kind and a plural (Knative's Service and
