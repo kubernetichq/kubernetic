@@ -15,7 +15,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   restarted counts on. Yes and no are marks, and zeros and empty
   values are dimmed. A View's or a Page's columns can be shown the same ways, in
   the Studio too.
-- **Failing pods come first** in every list of pods, until you sort by a column.
+- **Failing pods, Deployments and Jobs come first** in their lists, until you
+  sort by a column.
   A View's `order` does the same for any type.
 - **Open what you just created.** The message shown after creating something, by
   a form, from YAML or with an action such as a CronJob's "Run now", has an
