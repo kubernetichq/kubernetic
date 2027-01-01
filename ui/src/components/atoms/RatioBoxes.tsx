@@ -23,10 +23,10 @@ function toneOf(intent: Intent | undefined, ready: number): Tone {
  * Ready of wanted (`2/3`) as a box each, those ready first and filled, the
  * rest hollow: which one isn't ready is not said by its place. Over five, or
  * with more ready than wanted (a rollout), a meter or the figure alone. The
- * figure is beside them but for `boxesOnly`, and always on hover, with
- * `details` under it, rendered only while that is open.
+ * figure is on hover, with `details` under it, rendered only while that is
+ * open.
  */
-export function RatioBoxes({ ready, want, of = "ready", intent, boxesOnly, details }: { ready: number; want: number; /** What they are, said after the figure on hover: `ready`, `completions`. */ of?: string; /** How the object's status reads: the color of what isn't ready. */ intent?: Intent; boxesOnly?: boolean; details?: ReactNode }) {
+export function RatioBoxes({ ready, want, of = "ready", intent, details }: { ready: number; want: number; /** What they are, said after the figure on hover: `ready`, `completions`. */ of?: string; /** How the object's status reads: the color of what isn't ready. */ intent?: Intent; details?: ReactNode }) {
   const figure = `${ready}/${want}`
   const tone = toneOf(intent, ready)
   const boxes = want > 0 && want <= MAX_BOXES && ready <= want
@@ -43,7 +43,7 @@ export function RatioBoxes({ ready, want, of = "ready", intent, boxesOnly, detai
             </span>
           )}
           {/* With no boxes to show, the figure stands in for them. */}
-          {!(boxes && boxesOnly) && <span>{figure}</span>}
+          {!boxes && <span>{figure}</span>}
           {meter && (
             <span aria-hidden className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden rounded-full bg-muted">
               <span className={cn("block h-full rounded-full", ready === want ? "bg-status-good" : FILL[tone])} style={{ width: `${(ready / want) * 100}%` }} />

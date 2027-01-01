@@ -139,10 +139,8 @@ export type ColumnFormat =
   | "cron"
   /** When a cron expression next runs, in the column's `zone`, else UTC: nothing for an object that is suspended, paused or not valid. */
   | "nextRun"
-  /** `2/3`, ready of wanted: up to five boxes, filled for what is ready, else a meter, with the figure beside them. Coloured by the row's `$status`, whose intents `intents` overrides. */
+  /** `2/3`, ready of wanted: up to five boxes, filled for what is ready, the figure on hover; else the figure over a meter. Hovering a pod's names each container. Coloured by the row's `$status`, whose intents `intents` overrides. */
   | "ratio"
-  /** A `ratio` as its boxes alone, for one that is nearly always small (a pod's containers); hovering names each container. */
-  | "boxes"
   /** A count and when it last went up, as `kubectl get` prints a pod's restarts: `14 (2m ago)`. Amber while that was within the hour. */
   | "countAge"
   /** Yes or no, as a mark. */

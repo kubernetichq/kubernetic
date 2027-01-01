@@ -214,14 +214,13 @@ function RatioCell({ column, obj, type, text }: { column: Column; obj: ClusterOb
   const ratio = ratioOf(text)
   if (!ratio) return <TruncatedText text={text} className={quiet(text)} />
   const at = obj as ClusterObject
-  // Only a pod's boxes are containers to name; rendered, and so asked for, only while the tooltip is open.
-  const containers = column.format === "boxes" && type && at.$cluster && obj.kind === "Pod"
+  // A pod's boxes are containers to name; rendered, and so asked for, only while the tooltip is open.
+  const containers = type && at.$cluster && obj.kind === "Pod"
   return (
     <RatioBoxes
       {...ratio}
       of={column.header.toLowerCase()}
       intent={intentOf(displayStatus(obj), column.intents)}
-      boxesOnly={column.format === "boxes"}
       details={containers ? <ContainerStates pod={at} podRef={{ cluster: at.$cluster, group: type.group, version: type.version, resource: type.resource, namespace: at.metadata.namespace, name: at.metadata.name }} /> : undefined}
     />
   )
@@ -236,7 +235,6 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
   const empty = value === undefined || value === null || value === ""
   switch (column.format) {
     case "ratio":
-    case "boxes":
       return empty ? <span className="text-muted-foreground">—</span> : <RatioCell column={column} obj={obj} type={type} text={String(value)} />
     case "countAge":
       return empty ? <span className="text-muted-foreground">—</span> : <CountAge text={String(value)} printedAt={(obj as ClusterObject).$printedAt} />

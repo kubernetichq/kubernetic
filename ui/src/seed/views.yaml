@@ -22,7 +22,6 @@ spec:
   target: { group: "", resource: pods }
   icon: box
   extraColumns:
-    - { header: Ready, description: "Its containers: filled for those ready, hollow for those not.", path: $cells.Ready, format: boxes }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
   summary:

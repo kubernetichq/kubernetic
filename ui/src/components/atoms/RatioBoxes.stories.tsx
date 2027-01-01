@@ -8,10 +8,8 @@ type Story = StoryObj<typeof meta>
 export const AllReady: Story = {}
 export const SomeReady: Story = { args: { ready: 2, intent: "warning" } }
 export const NoneReady: Story = { args: { ready: 0, intent: "critical" } }
-/** A pod's containers: the figure is on hover. */
-export const BoxesOnly: Story = { args: { ready: 1, want: 2, boxesOnly: true } }
 /** A completed pod: nothing is wrong. */
-export const Finished: Story = { args: { ready: 0, want: 1, intent: "info", boxesOnly: true } }
+export const Finished: Story = { args: { ready: 0, want: 1, intent: "info" } }
 /** Over five, a meter. */
 export const Many: Story = { args: { ready: 48, want: 50, intent: "warning" } }
 export const ScaledDown: Story = { args: { ready: 0, want: 0, intent: "neutral" } }
