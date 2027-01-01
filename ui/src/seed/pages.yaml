@@ -862,6 +862,7 @@ spec:
       columns:
         - { header: Page, path: metadata.name, format: link, link: "/studio/{{metadata.name}}" }
         - { header: Title, path: spec.title }
+        - { header: Category, path: spec.category }
         - { header: Widgets, path: spec.widgets.length, align: right }
         - { header: Origin, template: "{{$builtIn ?? 'own'}}", format: status, intents: { original: info, customized: warning, own: neutral } }
         - { header: YAML, template: "open", format: link, link: $detail }

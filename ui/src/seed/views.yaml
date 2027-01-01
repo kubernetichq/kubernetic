@@ -1407,6 +1407,7 @@ spec:
   columns:
     - { header: Page, path: metadata.name, format: link, link: $detail }
     - { header: Title, path: spec.title }
+    - { header: Category, description: "What the page is about, as search shows it.", path: spec.category }
     - { header: Widgets, description: "How many widgets the page holds.", path: spec.widgets.length, align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
 ---

@@ -38,7 +38,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   all of it.
 - **Pages have a category** (`spec.category`, in the Studio too), such as Networking or
   Security: `⌘K` shows it beside each page, in place of its section in your
-  sidebar, and finds pages by it.
+  sidebar, and finds pages by it. The lists of Pages have it as a column.
 - The user menu links to the documentation.
 
 ### Changed
