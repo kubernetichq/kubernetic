@@ -705,7 +705,17 @@ spec:
       help: "Services are <name>-rw (the primary), <name>-ro (replicas) and <name>-r (any instance)."
       step: placement
     - { name: instances, label: Instances, type: number, default: 3, min: 1, max: 5, help: "One primary; the rest are streaming replicas, spread across zones. Use 3 in production.", step: postgres }
-    - { name: version, label: Postgres version, type: select, options: ["17.6", "16.10", "18.0"], default: "17.6", step: postgres }
+    - name: version
+      label: Postgres version
+      type: select
+      # The newest minor of each major, the newest first. Image tags: from 19 on they always name the system, as the operator's own default does.
+      options:
+        - { value: 19.0-system-trixie, label: "19.0" }
+        - { value: 18.7-system-trixie, label: "18.7" }
+        - { value: 17.12-system-trixie, label: "17.12" }
+        - { value: 16.16-system-trixie, label: "16.16" }
+      default: 19.0-system-trixie
+      step: postgres
     - { name: database, label: Application database, type: text, default: app, pattern: "^[a-z_][a-z0-9_]{0,62}$", step: postgres }
     - { name: owner, label: Owner role, type: text, default: app, pattern: "^[a-z_][a-z0-9_]{0,62}$", help: "Its credentials land in the Secret <name>-app.", step: postgres }
     - { name: storage, label: Data volume, type: select, options: [10Gi, 20Gi, 50Gi, 100Gi, 250Gi], default: 20Gi, step: resources }

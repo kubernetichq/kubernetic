@@ -18,6 +18,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   cluster.
 - A new Postgres cluster (CloudNativePG) can go without backups: turn them off
   and the form asks for no bucket.
+- The Postgres cluster form offers Postgres 19, and the latest minor of 18, 17
+  and 16. The newest is listed first and picked by default.
 
 ### Changed
 

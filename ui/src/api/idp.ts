@@ -945,7 +945,8 @@ export interface FieldSpec {
   format?: "cron" | "yaml"
   min?: number
   max?: number
-  options?: string[]
+  /** For `select`: what may be picked, in this order; one with a `label` shows that, its value beside it (`{ value: 19.0-system-trixie, label: "19.0" }`). */
+  options?: (string | { value: string; label: string })[]
   /**
    * For `select`: options listed from the cluster instead of `options`. For
    * `namespace`: only the namespaces these objects are in, starting at the

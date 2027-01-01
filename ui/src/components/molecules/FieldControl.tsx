@@ -92,6 +92,11 @@ function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v
   }, [sole, empty, disabled, onChange])
 }
 
+const optionValue = (o: string | { value: string }) => (typeof o === "string" ? o : o.value)
+
+/** An option shown by its label, its value beside it where that says something else. */
+const labelled = (o: { value: string; label: string }) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> })
+
 /** Whether its options are told by the objects' metadata alone, which is then all that is asked for. */
 function readsMetadata(from: OptionsFrom): boolean {
   const reads = (p: string | undefined) => (p && hasTemplate(p) ? slimTemplate(p, from.query) : slimPath(p, from.query))
@@ -133,7 +138,7 @@ function QuerySelect({ id, describedBy, field, value, onChange, disabled, values
       value={value as string | undefined}
       disabled={disabled || list.isPending}
       placeholder={waiting ? "Fill in the fields before it" : list.isPending ? "Loading…" : (none ?? field.placeholder ?? "Select…")}
-      options={[...empty, ...options.map((o) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))]}
+      options={[...empty, ...options.map(labelled)]}
       onChange={(v) => onChange(v || undefined)}
     />
   )
@@ -338,7 +343,7 @@ export function FieldControl({
   const describedBy = error ? `${id}-error` : field.help ? `${id}-help` : undefined
   const choices =
     field.type === "select" && !field.optionsFrom
-      ? field.required ? field.options : undefined
+      ? field.required ? field.options?.map(optionValue) : undefined
       : field.type === "cluster" && !options?.loading
         ? options?.clusters?.filter((c) => !c.disabled).map((c) => c.name)
         : field.type === "namespace" && !field.optionsFrom && !options?.loading
@@ -381,7 +386,19 @@ export function FieldControl({
       control = field.optionsFrom ? (
         <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} object={options?.object} />
       ) : (
-        <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={[...(clearable ? [{ value: "", label: <span className="text-muted-foreground">None</span> }] : []), ...(field.options ?? []).map((o) => ({ value: o, label: o }))]} onChange={onChange} />
+        <SelectField
+          id={id}
+          describedBy={describedBy}
+          value={value as string | undefined}
+          disabled={disabled}
+          options={[
+            ...(clearable ? [{ value: "", label: <span className="text-muted-foreground">None</span> }] : []),
+            // What an object edited has stays selectable, though no longer offered (an older version).
+            ...(typeof value === "string" && value && !field.options?.some((o) => optionValue(o) === value) ? [value] : []).map((v) => ({ value: v, label: v })),
+            ...(field.options ?? []).map((o) => (typeof o === "string" ? { value: o, label: o } : labelled(o))),
+          ]}
+          onChange={onChange}
+        />
       )
       break
     case "icon":
