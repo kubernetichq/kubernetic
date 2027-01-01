@@ -59,6 +59,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - Restarts on Overview, and of a CloudNativePG cluster's instances, count every
   container of a pod, and say how long ago the last was: they counted the first
   container alone.
+- A Cards widget added in the Studio lists your clusters: it asked for the demo's
+  hub, and failed anywhere else.
+- The Studio page no longer names a cluster as where its resources are, which made
+  no sense run locally.
 - `/studio` and `/explore` open the Studio and the cluster explorer.
 - "Controlled by" on a pod's page opens what it names.
 - Tab reaches a form's pickers, switches and buttons, and every dialog's
