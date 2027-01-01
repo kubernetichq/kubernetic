@@ -6,6 +6,7 @@ import { useClusters, useAvailableForms, useVisiblePages } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
+import { Kbd } from "@/components/atoms/Kbd"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
@@ -13,7 +14,7 @@ import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
 import { rankAll, type Searchable } from "@/lib/searchMatch"
 import { onWindowKey } from "@/lib/frame"
-import { modHeld, modKey } from "@/lib/platform"
+import { MOD, modHeld } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
 /** One result: what it shows, the names it is found by, and where it goes. */
@@ -35,8 +36,8 @@ interface Group {
 /**
  * ⌘K: jump to any page, form, cluster, or resource type across the fleet.
  * Searching, each group shows its best ten matches, the group with the best
- * match first (`rankAll`). The last row takes what is typed to the search of
- * objects, ⌘/ (`onObjects`).
+ * match first (`rankAll`). The bar at its foot leads to the search of
+ * objects, ⌘/ (`onObjects`), which takes along what is typed.
  */
 export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolean; onOpenChange: (o: boolean) => void; onObjects?: (search: string) => void }) {
   const navigate = useNavigate()
@@ -148,7 +149,7 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
         value={search}
         onValueChange={onSearch}
         onKeyDown={(e) => {
-          // ⌘/ from here takes along what is typed, as the last row does.
+          // ⌘/ from here takes along what is typed, as the foot's button does.
           if (!onObjects || e.key !== "/" || !modHeld(e)) return
           e.preventDefault()
           onObjects(search)
@@ -171,15 +172,37 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
             ))}
           </CommandGroup>
         ))}
-        {onObjects && (
+        {/* Nothing to go to: Enter looks among the objects instead. */}
+        {onObjects && !shown.length && (
           <CommandGroup>
             <CommandItem value="search objects" onSelect={() => onObjects(search)}>
-              <Boxes /> <span className="min-w-0 truncate">{search.trim() ? `Search objects for “${search.trim()}”` : "Search objects by name"}</span>
-              <CommandShortcut className="tracking-normal">{modKey("/")}</CommandShortcut>
+              <Boxes /> <span className="min-w-0 truncate">Search objects for “{search.trim()}”</span>
             </CommandItem>
           </CommandGroup>
         )}
       </CommandList>
+      {/* What the keys do, in view however long the list is. */}
+      <div className="-mx-1 mt-1 -mb-1 flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
+        <span className="flex items-center gap-1.5">
+          <Kbd>↵</Kbd> Open
+        </span>
+        {onObjects && (
+          <button
+            type="button"
+            tabIndex={0}
+            className="flex items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+            onClick={() => onObjects(search)}
+            // Its own Enter, not the selected result's.
+            onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}
+          >
+            Search objects
+            <span className="flex gap-1">
+              <Kbd>{MOD}</Kbd>
+              <Kbd>/</Kbd>
+            </span>
+          </button>
+        )}
+      </div>
     </CommandDialog>
   )
 }

@@ -778,7 +778,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`ObjectSearch`), in the scope picked (`useScope`), never the one the
   screen pins: an object's page doesn't narrow it. An × on either widens that
   search alone, never the scope. Keep objects out of ⌘K, where they would bury
-  the pages: its last row hands over what was typed. Which types ⌘/ finds is
+  the pages: the bar at its foot hands over what was typed. Which types ⌘/ finds is
   their Views' `search` (`order`), never code: each is listed by its metadata
   when searched, so a type of very many objects (Pods) is a `link` to its list,
   filtered (`?q=`).
