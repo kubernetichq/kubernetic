@@ -946,7 +946,12 @@ export interface FieldSpec {
   min?: number
   max?: number
   options?: string[]
-  /** For `select`: options listed from the cluster instead of `options`. */
+  /**
+   * For `select`: options listed from the cluster instead of `options`. For
+   * `namespace`: only the namespaces these objects are in, starting at the
+   * first where the top bar's isn't one (an operator's: those with an
+   * OperatorGroup); any, where there are none or they may not be listed.
+   */
   optionsFrom?: OptionsFrom
   /** For `list`: the fields of each item. */
   fields?: FieldSpec[]

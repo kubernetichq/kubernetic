@@ -144,6 +144,9 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
             onChange={(clusterField) => set({ clusterField: clusterField || undefined })}
           />
         )}
+        {t === "namespace" && (
+          <YamlField label="Only those with" value={field.optionsFrom} onChange={(optionsFrom) => set({ optionsFrom: optionsFrom as FieldSpec["optionsFrom"] })} hint="The objects whose namespaces are offered, { query, value: metadata.namespace, order }. Unset: every namespace." />
+        )}
         {t === "list" && (
           <>
             <div className="grid grid-cols-2 gap-2">

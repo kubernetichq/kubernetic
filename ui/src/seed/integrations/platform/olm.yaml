@@ -455,7 +455,17 @@ spec:
   cluster: "{{values.cluster}}"
   fields:
     - { name: cluster, label: Cluster, type: cluster, required: true }
-    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Where the operator runs. It needs exactly one OperatorGroup, which says which namespaces the operators there watch." }
+    - name: namespace
+      label: Namespace
+      type: namespace
+      clusterField: cluster
+      required: true
+      help: "Where the operator runs: one with an OperatorGroup, which says which namespaces the operators there watch. Without one, OLM ignores it."
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", group: operators.coreos.com, version: v1, resource: operatorgroups }
+        value: metadata.namespace
+        # First the one whose operators watch every namespace: what it watches is then "".
+        order: [{ path: "status.namespaces[0]", first: [""] }, { path: metadata.namespace }]
     - name: source
       label: Catalog
       type: select

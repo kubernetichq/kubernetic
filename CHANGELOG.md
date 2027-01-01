@@ -13,7 +13,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   "Open" button that goes to it.
 - **Install an operator by a form.** On the Operators page, "New
   Operator" lists the catalog's operators, then the channels and versions of the one you
-  pick, and asks whether each install plan waits for approval.
+  pick, and asks whether each install plan waits for approval. It offers the
+  namespaces operators can be installed in, starting at one for the whole
+  cluster.
 - A new Postgres cluster (CloudNativePG) can go without backups: turn them off
   and the form asks for no bucket.
 

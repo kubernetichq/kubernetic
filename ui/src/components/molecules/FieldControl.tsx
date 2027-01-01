@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import { arrayMove } from "@dnd-kit/sortable"
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
 import type { ClusterEnvironment, FieldSpec, OptionsFrom } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -137,6 +137,26 @@ function QuerySelect({ id, describedBy, field, value, onChange, disabled, values
       onChange={(v) => onChange(v || undefined)}
     />
   )
+}
+
+/**
+ * A namespace, one of those a query's objects name (`optionsFrom`): those with
+ * an OperatorGroup. It starts at the first of them unless the top bar's is one.
+ * `fallback`, any namespace, where there are none or they may not be listed.
+ */
+function NamespaceSelect({ id, describedBy, field, value, onChange, disabled, values, fallback }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; values?: Record<string, unknown>; fallback: ReactNode }) {
+  const from = field.optionsFrom!
+  const { query, missing } = optionsQuery(from, { values })
+  const waiting = missing.length > 0
+  const list = useResourceList(waiting ? null : query)
+  const names = objectOptions(from, list.data?.items ?? [], query).map((o) => o.value)
+  const start = names.length && !names.includes(String(value ?? "")) ? names[0] : undefined
+  useEffect(() => {
+    if (start && !disabled) onChange(start)
+  }, [start, disabled, onChange])
+  // Editing, where it is stays said, one of them or not.
+  if (disabled || waiting || (!list.isPending && !names.length)) return fallback
+  return <SelectField id={id} describedBy={describedBy} value={start ? undefined : (value as string | undefined)} disabled={list.isPending} placeholder={list.isPending ? "Loading…" : "Select a namespace"} options={names.map((n) => ({ value: n, label: n }))} onChange={onChange} />
 }
 
 let lastKey = 0
@@ -321,7 +341,7 @@ export function FieldControl({
       ? field.required ? field.options : undefined
       : field.type === "cluster" && !options?.loading
         ? options?.clusters?.filter((c) => !c.disabled).map((c) => c.name)
-        : field.type === "namespace" && !options?.loading
+        : field.type === "namespace" && !field.optionsFrom && !options?.loading
           ? options?.namespaces
           : undefined
   usePickSole(choices, value, onChange, disabled)
@@ -412,6 +432,7 @@ export function FieldControl({
           onChange={onChange}
         />
       )
+      if (field.optionsFrom) control = <NamespaceSelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} fallback={control} />
       break
     }
     case "keyvalue": {

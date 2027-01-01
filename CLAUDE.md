@@ -807,7 +807,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   the query's `named` (several may share a name, one per catalog, so never a
   get) and starting at its `default`. A pick that the next list lacks goes
   when a field it reads changes. OLM's packages (`PACKAGES_GROUP`) can't be
-  watched and are megabytes: kept 5 minutes, never polled.
+  watched and are megabytes: kept 5 minutes, never polled. A `namespace` field's
+  `optionsFrom` offers only the namespaces its objects are in (those with an
+  OperatorGroup), never a name written in the form.
 - An action an object waits for (an InstallPlan's Approve) is `primary`: its
   page's main button while its `when` holds and the viewer may run it, Edit
   then in the menu. Never by type in code, nor without its confirmation.
