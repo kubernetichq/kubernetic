@@ -332,7 +332,8 @@ function olmStatus(obj: K8sObject): string | undefined {
       if (failed) return failed
       // Its state is UpgradePending for the first install too, and until the plan it waits for is done.
       const plan = condition(obj, "InstallPlanPending")
-      if (plan?.status === "True" && plan.reason === "Installing") return "Installing"
+      // At the latest, no plan is running: OLM can write a finished one's "Installing" back, over and over, for minutes.
+      if (status?.state !== "AtLatestKnown" && plan?.status === "True" && plan.reason === "Installing") return "Installing"
       if (status?.state === "UpgradePending") return status.installedCSV ? "UpgradePending" : plan?.status === "True" ? plan.reason || "Pending" : "Pending"
       // What is installed runs on, but no upgrade can be found for it.
       if (is("CatalogSourcesUnhealthy")) return "CatalogSourcesUnhealthy"

@@ -10,6 +10,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 - "What's new" stays closed once you close it: it opened again on leaving the
   Studio.
+- An operator's Subscription that is up to date no longer flips between
+  Installing and AtLatestKnown for a while after an upgrade.
 
 ## [5.2.0] - 2026-12-31
 
