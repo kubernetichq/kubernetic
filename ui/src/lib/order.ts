@@ -1,10 +1,11 @@
 import type { OrderBy } from "@/api/idp"
 import { getPath } from "./path"
+import { intentOf } from "./status"
 
 /**
  * Compares two objects by `order`, its first rule that tells them apart
  * deciding: the values in `first` lead, in that order, and equal the rest
- * where it is set; else by value, ascending unless `descending`. An object
+ * where it is set, as the statuses that read as `firstIntents` do; else by value, ascending unless `descending`. An object
  * with no value there comes last either way.
  */
 export function compareBy(order: OrderBy[] | undefined): (a: unknown, b: unknown) => number {
@@ -12,7 +13,7 @@ export function compareBy(order: OrderBy[] | undefined): (a: unknown, b: unknown
     for (const s of order ?? []) {
       const x = getPath(a, s.path)
       const y = getPath(b, s.path)
-      const d = s.first ? rank(s.first, x) - rank(s.first, y) : compareValues(x, y, s.descending)
+      const d = s.firstIntents ? rank(s.firstIntents, intentOf(x)) - rank(s.firstIntents, intentOf(y)) : s.first ? rank(s.first, x) - rank(s.first, y) : compareValues(x, y, s.descending)
       if (d) return d
     }
     return 0

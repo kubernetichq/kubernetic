@@ -906,6 +906,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   says its own.
   A view's `sort` is the column its tables are sorted by at first (backups,
   the newest first), until the viewer sorts by another.
+  Its `order` is what they start in with no column marked as sorted, as a
+  table's own `order` is (Pods: those whose status is critical first, by
+  `firstIntents`, the rest as listed).
   The menu's "Add a column" lists the keys of the rows' labels and
   annotations: ticking one adds a column of its values (`kubectl get -L`),
   before Age, remembered with the rest as `$labels/<key>`
