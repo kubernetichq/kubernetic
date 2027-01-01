@@ -1,5 +1,6 @@
 import { ChevronDown, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
 import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react"
+import { useNavigate } from "react-router"
 import { toast } from "sonner"
 import { stringify } from "yaml"
 import { useAccess, useCreateResources, useDeleteResource, useDiscovery, usePatchResource, useResource, useResourceLists, useWhoami } from "@/api/hooks"
@@ -26,6 +27,7 @@ import { objectOptions, optionsQuery } from "@/lib/options"
 import { forwardableOf } from "@/lib/portForward"
 import { renderDeep, renderString } from "@/lib/template"
 import { matchesWhere } from "@/lib/where"
+import { toastCreated } from "./createdToast"
 import { EditYamlDialog } from "./EditYamlDialog"
 import { PortForwardDialog, PortForwardMenuItem } from "./PortForwardMenuItem"
 import { FormDialog } from "./FormDialog"
@@ -224,6 +226,7 @@ export function ResourceActions({
   const picked = Object.fromEntries(asked.map(({ field, query }, i) => [field.name, objectOptions(field.optionsFrom!, offered[i]?.data?.items ?? [], query).find((o) => o.value === inputs[field.name])?.obj]))
   const planOf = (action: ActionSpec, values: Record<string, unknown> = {}, now?: string) => planAction(action, obj, ref.cluster, ctx({ inputs: values, picked, ...(now ? { now } : {}) }), types)
   const [running, setRunning] = useState(false)
+  const navigate = useNavigate()
   const busy = patch.isPending || create.isPending || running
 
   const run = async (action: ActionSpec, values: Record<string, unknown>, now: string) => {
@@ -236,7 +239,7 @@ export function ResourceActions({
           onSuccess: ([made]) => {
             const type = action.open && typeOfObject(types, made)
             if (type) return void offerToOpen(action, `${action.label}: ${obj.metadata.name}`, { cluster: ref.cluster, group: type.group, version: type.version, resource: type.resource, namespace: made.metadata.namespace, name: made.metadata.name })
-            toast.success(`${action.label}: ${obj.metadata.name}`, { description: `Created ${made.kind.toLowerCase()} ${made.metadata.name} in ${ref.cluster}` })
+            toastCreated({ title: `${action.label}: ${obj.metadata.name}`, description: `Created ${made.kind.toLowerCase()} ${made.metadata.name} in ${ref.cluster}`, cluster: ref.cluster, objects: [made], types, navigate })
           },
           onError: (err) => toast.error(`${action.label} failed`, { description: describeError(err) }),
         },

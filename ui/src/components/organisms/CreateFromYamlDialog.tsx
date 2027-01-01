@@ -2,7 +2,7 @@ import { useState } from "react"
 import { useNavigate } from "react-router"
 import { toast } from "sonner"
 import { parseAllDocuments, stringify } from "yaml"
-import { useCreateResources } from "@/api/hooks"
+import { useCreateResources, useDiscovery } from "@/api/hooks"
 import { useClusters } from "@/api/idpHooks"
 import type { K8sObject, ResourceType } from "@/api/types"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { glob } from "@/lib/access"
 import { apiVersionOf, parseApiVersion } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
+import { toastCreated } from "./createdToast"
 
 function skeleton(t: ResourceType, namespace?: string): string {
   const obj: Record<string, unknown> = {
@@ -61,6 +62,7 @@ function CreateFromYaml({ listCluster, type, namespace, close }: { listCluster: 
   const cluster = fanOut ? (picked ?? choices[0]?.metadata.name ?? "") : listCluster
   const [text, setText] = useState(() => skeleton(type, namespace))
   const create = useCreateResources()
+  const types = useDiscovery(cluster || undefined).data
   const navigate = useNavigate()
   let objects: K8sObject[] = []
   let parseError: string | undefined
@@ -107,9 +109,12 @@ function CreateFromYaml({ listCluster, type, namespace, close }: { listCluster: 
               {
                 onSuccess: (created) => {
                   close()
-                  toast.success(`Created ${created.length} object${created.length > 1 ? "s" : ""} in ${cluster}`)
+                  const title = `Created ${created.length} object${created.length > 1 ? "s" : ""} in ${cluster}`
                   const first = created[0]
-                  if (created.length === 1 && first.kind === type.kind && parseApiVersion(first.apiVersion).group === type.group) navigate(paths.object({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: first.metadata.namespace, name: first.metadata.name }))
+                  // One of the list's type opens by itself; anything else is a click away.
+                  if (created.length > 1 || first.kind !== type.kind || parseApiVersion(first.apiVersion).group !== type.group) return toastCreated({ title, cluster, objects: created, types, main: type, navigate })
+                  toast.success(title)
+                  navigate(paths.object({ cluster, group: type.group, version: type.version, resource: type.resource, namespace: first.metadata.namespace, name: first.metadata.name }))
                 },
               },
             )
