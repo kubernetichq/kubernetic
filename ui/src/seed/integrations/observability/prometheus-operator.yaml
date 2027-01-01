@@ -53,7 +53,7 @@ spec:
         status: $status
         link: $detail
         fields:
-          - { header: Replicas, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}" }
+          - { header: Replicas, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
           - { header: Version, path: spec.version, format: mono }
           - { header: Retention, template: "{{spec.retention}} or {{spec.retentionSize}}" }
           - { header: Scrape every, path: spec.scrapeInterval }

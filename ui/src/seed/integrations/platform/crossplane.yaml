@@ -333,7 +333,7 @@ spec:
           columns:
             - { header: Name, path: metadata.name, format: link, link: $detail }
             - { header: Status, path: $status, format: status }
-            - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}" }
+            - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
             - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1

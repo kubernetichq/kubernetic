@@ -3566,10 +3566,11 @@ function keepInternal(current: K8sObject, next: K8sObject) {
 }
 
 function stripClientFields(obj: K8sObject): K8sObject {
-  const { $cluster: _drop, $builtIn: _b, $cells: _c, ...rest } = obj as ClusterObject
+  const { $cluster: _drop, $builtIn: _b, $cells: _c, $printedAt: _p, ...rest } = obj as ClusterObject
   void _drop
   void _b
   void _c
+  void _p
   return structuredClone(rest)
 }
 
@@ -4511,6 +4512,12 @@ function findObject(ref: ObjectRef): { t: ResourceType; obj: K8sObject } {
   return { t, obj }
 }
 
+/** Gives `out` its row's cells and, as the backend does, when they were printed if one says how long ago something was. */
+function setCells(out: ClusterObject, cells: Record<string, unknown>) {
+  out.$cells = cells
+  if (Object.values(cells).some((v) => typeof v === "string" && v.endsWith(" ago)"))) out.$printedAt = new Date().toISOString()
+}
+
 /** `obj` as a metadata-only answer has it: its metadata and its row's cells, nothing else. */
 function metadataRow(cluster: string, t: ResourceType, obj: K8sObject): ClusterObject {
   const out = tagged(cluster, { apiVersion: obj.apiVersion, kind: obj.kind, metadata: { ...obj.metadata } } as K8sObject)
@@ -4521,7 +4528,7 @@ function metadataRow(cluster: string, t: ResourceType, obj: K8sObject): ClusterO
     out.metadata.annotations = annotations
   }
   const cells = tableCells(t, obj)
-  if (cells) out.$cells = cells
+  if (cells) setCells(out, cells)
   return out
 }
 
@@ -4538,7 +4545,7 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
     if (partial) return metadataRow(cluster, t, obj)
     const out = tagged(cluster, obj)
     const cells = q.name ? undefined : tableCells(t, out)
-    if (cells) out.$cells = cells
+    if (cells) setCells(out, cells)
     return out
   }
   for (const obj of t.group === METRICS_GROUP ? metricsOf(cluster, t) : s.values()) {
@@ -4578,7 +4585,7 @@ type Snapshot = Map<string, string>
 
 const snapshotKey = (o: K8sObject) => `${o.metadata.namespace ?? ""}/${o.metadata.name}`
 /** What a change is told by: the object, not its row's cells, whose durations move though nothing changed. */
-const snapshotJson = (o: K8sObject) => JSON.stringify({ ...o, $cells: undefined })
+const snapshotJson = (o: K8sObject) => JSON.stringify({ ...o, $cells: undefined, $printedAt: undefined })
 
 /** Remembers `items` as they are now, returning the resourceVersion that names them. */
 function snapshot(items: ClusterObject[] | Snapshot): string {

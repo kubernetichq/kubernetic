@@ -26,6 +26,11 @@ const (
 // TableColumn). Absent where the server prints no table.
 const CellsField = "$cells"
 
+// PrintedAtField says when a row whose cells hold a time relative to then
+// (a Pod's Restarts, `14 (2m ago)`) was printed, so a client can count it on.
+// On those rows alone.
+const PrintedAtField = "$printedAt"
+
 // IsClientField tells the fields the API adds to the objects it returns
 // (`$cluster`, `$builtIn`, `$cells`) from the object's own.
 func IsClientField(key string) bool { return strings.HasPrefix(key, "$") }

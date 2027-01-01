@@ -1,0 +1,54 @@
+import { useResource } from "@/api/hooks"
+import type { K8sObject, ObjectRef } from "@/api/types"
+import { StatusDot } from "@/components/atoms/StatusBadge"
+import { Skeleton } from "@/components/ui/skeleton"
+import { isPartial } from "@/lib/k8s"
+import { intentOf } from "@/lib/status"
+
+interface ContainerStatus {
+  name: string
+  ready?: boolean
+  restartCount?: number
+  state?: { running?: object; waiting?: { reason?: string }; terminated?: { reason?: string } }
+}
+
+function stateOf(c: ContainerStatus): string {
+  if (c.state?.waiting) return c.state.waiting.reason ?? "Waiting"
+  if (c.state?.terminated) return c.state.terminated.reason ?? "Terminated"
+  return c.ready ? "Running" : "NotReady"
+}
+
+/** The containers a pod's Ready counts: its own, and its sidecars (init containers that keep running). */
+function counted(pod: K8sObject): ContainerStatus[] {
+  const sidecars = new Set((pod.spec?.initContainers ?? []).filter((c: { restartPolicy?: string }) => c.restartPolicy === "Always").map((c: { name: string }) => c.name))
+  return [...(pod.status?.initContainerStatuses ?? []).filter((c: ContainerStatus) => sidecars.has(c.name)), ...(pod.status?.containerStatuses ?? [])]
+}
+
+/**
+ * Each container of a pod and what it is doing. Of a row that is only its
+ * metadata, the pod is asked for whole: render it only while it is looked at
+ * (a tooltip), never for each row.
+ */
+export function ContainerStates({ pod, podRef }: { pod: K8sObject; podRef: ObjectRef }) {
+  const partial = isPartial(pod)
+  const asked = useResource(partial ? podRef : null)
+  if (partial && asked.isPending) return <Skeleton className="h-3 w-32" />
+  const whole = partial ? asked.data : pod
+  return (
+    <>
+      {(whole ? counted(whole) : []).map((c) => {
+        const state = stateOf(c)
+        return (
+          <span key={c.name} className="flex items-center gap-1.5">
+            <StatusDot intent={state === "NotReady" ? "warning" : intentOf(state)} className="rounded-[2px]" />
+            <span className="font-mono">{c.name}</span>
+            <span className="text-muted-foreground">
+              {state}
+              {!!c.restartCount && `, ${c.restartCount} restart${c.restartCount === 1 ? "" : "s"}`}
+            </span>
+          </span>
+        )
+      })}
+    </>
+  )
+}

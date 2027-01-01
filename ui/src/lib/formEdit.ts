@@ -70,10 +70,12 @@ export function mergePatchOf(from: unknown, to: unknown): Obj | undefined {
 
 /** What the server keeps, never the form: left out of the result and the patch. */
 function own(obj: K8sObject): K8sObject {
-  const { status: _s, $cluster: _c, $builtIn: _b, ...rest } = obj as K8sObject & { status?: unknown; $cluster?: unknown; $builtIn?: unknown }
+  const { status: _s, $cluster: _c, $builtIn: _b, $cells: _l, $printedAt: _p, ...rest } = obj as K8sObject & { status?: unknown; $cluster?: unknown; $builtIn?: unknown; $cells?: unknown; $printedAt?: unknown }
   void _s
   void _c
   void _b
+  void _l
+  void _p
   const { managedFields: _m, ...metadata } = rest.metadata as K8sObject["metadata"] & { managedFields?: unknown }
   void _m
   return { ...rest, metadata }

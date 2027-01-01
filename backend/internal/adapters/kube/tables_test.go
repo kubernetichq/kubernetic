@@ -2,6 +2,7 @@ package kube
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/rest"
 
 	"github.com/kubernetichq/kubernetic/backend/internal/domain"
@@ -114,6 +116,21 @@ func TestListAsksForATable(t *testing.T) {
 	cells, _ := o[domain.CellsField].(map[string]any)
 	if cells["Ready"] != "1/1" || cells["IP"] != "10.0.0.7" {
 		t.Fatalf("cells %+v", cells)
+	}
+}
+
+func TestRowsWithARelativeTimeSayWhenTheyWerePrinted(t *testing.T) {
+	tbl := table{}
+	if err := json.Unmarshal([]byte(`{"rows":[{"cells":["14 (2m ago)"],"object":{}},{"cells":["0"],"object":{}}]}`), &tbl); err != nil {
+		t.Fatal(err)
+	}
+	rows := tbl.objects([]domain.TableColumn{{Name: "Restarts"}}, func(u *unstructured.Unstructured) domain.Object { return u.Object })
+	at, _ := rows[0][domain.PrintedAtField].(string)
+	if printed, err := time.Parse(time.RFC3339, at); err != nil || time.Since(printed) > time.Minute {
+		t.Fatalf("printed at %q", at)
+	}
+	if _, has := rows[1][domain.PrintedAtField]; has {
+		t.Fatal("a row with no relative time shouldn't say when it was printed")
 	}
 }
 
