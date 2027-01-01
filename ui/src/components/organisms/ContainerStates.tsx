@@ -1,8 +1,9 @@
 import { useResource } from "@/api/hooks"
 import type { K8sObject, ObjectRef } from "@/api/types"
-import { StatusDot } from "@/components/atoms/StatusBadge"
+import { ReadyBox } from "@/components/atoms/RatioBoxes"
 import { Skeleton } from "@/components/ui/skeleton"
 import { isPartial } from "@/lib/k8s"
+import { toneOf } from "@/lib/ratio"
 import { intentOf } from "@/lib/status"
 
 interface ContainerStatus {
@@ -41,7 +42,8 @@ export function ContainerStates({ pod, podRef }: { pod: K8sObject; podRef: Objec
         const state = stateOf(c)
         return (
           <span key={c.name} className="contents">
-            <StatusDot intent={state === "NotReady" ? "warning" : intentOf(state)} className="rounded-[2px]" />
+            {/* As its box in the row reads. */}
+            <ReadyBox ready={!!c.ready} tone={state === "NotReady" ? "warning" : toneOf(intentOf(state), 0)} />
             <span className="font-mono wrap-anywhere">{c.name}</span>
             <span className="whitespace-nowrap text-muted-foreground">
               {state}

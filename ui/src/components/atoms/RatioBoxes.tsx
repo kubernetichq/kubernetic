@@ -10,6 +10,11 @@ const MAX_BOXES = 10
 /** Filled or hollow says it without the color. */
 const HOLLOW: Record<Tone, string> = { warning: "border-status-warning", critical: "border-status-critical", neutral: "border-muted-foreground/60" }
 
+/** One of them: filled once ready, else hollow, in the color of why not. */
+export function ReadyBox({ ready, tone }: { ready: boolean; tone: Tone }) {
+  return <span aria-hidden className={cn("size-2 shrink-0 rounded-[2px]", ready ? "bg-status-good" : cn("border-[1.5px]", HOLLOW[tone]))} />
+}
+
 /**
  * Ready of wanted (`2/3`) as a box each, those ready first and filled, the
  * rest hollow: which one isn't ready is not said by its place. Over ten are a bar
@@ -28,7 +33,7 @@ export function RatioBoxes({ ready, want, of = "ready", intent, details }: { rea
           {total === 0 ? (
             "-"
           ) : total <= MAX_BOXES ? (
-            Array.from({ length: total }, (_, i) => <span key={i} aria-hidden className={cn("size-2 rounded-[2px]", i < ready ? "bg-status-good" : cn("border-[1.5px]", HOLLOW[tone]))} />)
+            Array.from({ length: total }, (_, i) => <ReadyBox key={i} ready={i < ready} tone={tone} />)
           ) : (
             // As wide as ten boxes; what isn't ready is never too little to see.
             <span aria-hidden className="flex h-2 w-29 gap-0.5">
