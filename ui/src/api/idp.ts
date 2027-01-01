@@ -141,7 +141,7 @@ export type ColumnFormat =
   | "nextRun"
   /** `2/3`, ready of wanted: up to ten boxes, filled for what is ready, else a bar; the figure on hover. Hovering a pod's names each container. Coloured by the row's `$status`, whose intents `intents` overrides. */
   | "ratio"
-  /** A count and when it last went up, as `kubectl get` prints a pod's restarts: `14 (2m ago)`. Amber while that was within the hour. */
+  /** A count and when it last went up, as `kubectl get` prints a pod's restarts: `14 (2m ago)`, which counts on. */
   | "countAge"
   /** Yes or no, as a mark. */
   | "boolean"

@@ -8,8 +8,8 @@ export default meta
 type Story = StoryObj<typeof meta>
 
 export const Recent: Story = {}
-/** Printed three hours ago, so no longer recent. */
-export const Settled: Story = { args: { printedAt: ago(3 * 3_600_000) } }
+/** Printed three hours ago: counted on from then. */
+export const CountedOn: Story = { args: { printedAt: ago(3 * 3_600_000) } }
 export const LongAgo: Story = { args: { text: "3 (4d5h ago)" } }
 export const None: Story = { args: { text: "0", printedAt: undefined } }
 /** When it was printed isn't known: as printed. */
