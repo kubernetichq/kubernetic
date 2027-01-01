@@ -38,12 +38,11 @@ export function ViewSettings({
       <TextField
         label="Place in object search"
         value={spec.search ? String(spec.search.order) : ""}
-        onChange={(v) => onChange({ ...spec, search: /\d/.test(v) ? { ...spec.search, order: Number(v.replace(/\D/g, "")) } : undefined })}
+        onChange={(v) => onChange({ ...spec, search: /\d/.test(v) ? { order: Number(v.replace(/\D/g, "")) } : undefined })}
         mono
         placeholder="e.g. 8"
         hint={`${modKey("/")} finds its objects by name, types with a lower number first. Empty: not searched.`}
       />
-      {spec.search && <SwitchField label="Only link to its list, for a type with very many objects" checked={spec.search.link} onChange={(link) => onChange({ ...spec, search: { order: spec.search!.order, ...(link ? { link } : {}) } })} />}
       <YamlField
         label="Related objects"
         value={spec.related}

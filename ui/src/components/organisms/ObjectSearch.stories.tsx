@@ -46,6 +46,6 @@ export const Empty: Story = {
 export const NothingFound: Story = {
   args: { initial: "argo-foobar" },
   play: async () => {
-    await screen.findByText(/named like/)
+    await screen.findByText("No results.")
   },
 }

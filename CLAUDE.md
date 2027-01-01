@@ -779,10 +779,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`ObjectSearch`), in the scope picked (`useScope`), never the one the
   screen pins: an object's page doesn't narrow it. An × on either widens that
   search alone, never the scope. Keep objects out of ⌘K, where they would bury
-  the pages: the bar at the foot of each leads to the other, what was typed going along. Which types ⌘/ finds is
-  their Views' `search` (`order`), never code: each is listed by its metadata
-  when it opens, so a type of very many objects (Pods) is a `link` to its list,
-  filtered (`?q=`).
+  the pages: the bar at the foot of each leads to the other, what was typed
+  going along. Which types ⌘/ finds is their Views' `search` (`order`), never
+  code. Each is listed, by its metadata, as it opens, so none of very many
+  objects: Pods are searched in their own list.
 - Self-service is a `cards` widget over the Forms (`search`, `groupBy` the
   form's `category`, `order`): a new form needs only its `category`, one there
   already where it fits. What leads the page is the widget's `order`, never code.

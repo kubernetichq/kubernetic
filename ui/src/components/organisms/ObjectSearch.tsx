@@ -22,9 +22,8 @@ import { namespaceLabel, type Scope } from "@/lib/scope"
  * ⌘/: an object by its name, in the scope the user picked (its cluster and
  * namespace each a chip, whose × searches beyond it), of the types whose View
  * has a `search`. They are listed by their metadata alone once it opens, each
- * type's first shown, and matched here as a name is typed. A type whose
- * `search` is a `link` is never listed: a row opens its list, filtered by what
- * is typed. The bar at its foot leads to ⌘K (`onPages`).
+ * type's first shown, and matched here as a name is typed. The bar at its
+ * foot leads to ⌘K (`onPages`).
  */
 export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { open: boolean; onOpenChange: (o: boolean) => void; query: string; onQuery: (q: string) => void; onPages: () => void }) {
   const navigate = useNavigate()
@@ -62,10 +61,9 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
         .filter(({ type }) => type.namespaced || !at.namespace),
     [views, discovery.data, at.namespace],
   )
-  const listed = types.filter((t) => !t.view.search!.link)
   const lists = useResourceLists(
     open
-      ? listed.map(
+      ? types.map(
           ({ type, view }): ListQuery => ({
             cluster: at.cluster,
             group: type.group,
@@ -92,14 +90,13 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
   const ready = open && !loading
   // The types stay in their order, whatever matches best: what runs is found in one place, over a Namespace of its name.
   const groups = ready
-    ? listed
+    ? types
         .map(({ type, view }, i) => ({ type, view, found: matchObjects((lists[i]?.data?.items ?? []) as ClusterObject[], q) }))
         .filter((g) => g.found.length)
     : []
-  const links = ready ? types.filter((t) => t.view.search!.link) : []
   // A cluster that didn't answer says so once, whatever the types asked of it.
   const errors = [...new Map(lists.flatMap((l) => l?.data?.errors ?? []).map((e): [string, ClusterError] => [e.cluster, e])).values()]
-  const failed = ready ? listed.flatMap(({ type }, i) => (lists[i]?.error ? [{ kind: type.kind, message: lists[i].error!.message }] : [])) : []
+  const failed = ready ? types.flatMap(({ type }, i) => (lists[i]?.error ? [{ kind: type.kind, message: lists[i].error!.message }] : [])) : []
 
   const go = (to: string) => {
     onOpenChange(false)
@@ -157,24 +154,8 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
             )}
           </CommandGroup>
         ))}
-        {ready && !groups.length && (
-          <p className="px-3 py-4 text-center text-sm text-muted-foreground">
-            {listed.length ? `No ${listed.map((t) => t.type.kind).join(", ")}${q ? ` named like “${q}”` : " here"}.` : "Nothing to search here."}
-          </p>
-        )}
+        {ready && !groups.length && <p className="py-6 text-center text-sm">No results.</p>}
         {loading && <p className="px-3 py-4 text-center text-sm text-muted-foreground">{q ? "Searching…" : "Loading…"}</p>}
-        {links.length > 0 && (
-          <CommandGroup>
-            {links.map(({ type, view }) => (
-              <CommandItem key={`${type.group}/${type.resource}`} value={`list ${type.group}/${type.resource}`} onSelect={() => go(toList(type))}>
-                <DynamicIcon name={view.icon ?? iconForKind(type.kind, type.group)} />
-                <span className="min-w-0 truncate">
-                  {q ? `Search the ${type.kind} list for “${q}”` : `Open the ${type.kind} list`}
-                </span>
-              </CommandItem>
-            ))}
-          </CommandGroup>
-        )}
       </CommandList>
       {ready && failed.length > 0 && (
         <p role="alert" className="px-3 py-2 text-xs text-muted-foreground">

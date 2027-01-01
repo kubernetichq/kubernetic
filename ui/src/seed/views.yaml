@@ -21,7 +21,6 @@ metadata:
 spec:
   target: { group: "", resource: pods }
   icon: box
-  search: { order: 7, link: true }
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
