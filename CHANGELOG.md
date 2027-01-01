@@ -11,8 +11,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Tables show what is ready at a glance.** Ready is a box for each container or
   replica, filled for those ready and hollow for those not, in the color of the
   status (over ten, a bar). Hovering a pod's names each container and what it
-  is doing, and sorting by Ready puts the least ready first. How long
-  ago a pod last restarted counts on. Yes and no are marks, and zeros and empty
+  is doing. Sorting by Ready puts the least ready first, as Pods now are at
+  first: failing ones on top. How long ago a pod last restarted counts on. Yes and no are marks, and zeros and empty
   values are dimmed. A View's or a Page's columns can be shown the same ways, in
   the Studio too.
 - **Open what you just created.** The message shown after creating something, by

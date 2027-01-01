@@ -21,6 +21,8 @@ metadata:
 spec:
   target: { group: "", resource: pods }
   icon: box
+  # What isn't ready first, those that failed before those on their way; what completed last.
+  sort: { column: Ready }
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
