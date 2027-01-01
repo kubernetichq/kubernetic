@@ -141,15 +141,16 @@ function useOwned(list: ReturnType<typeof useAnyResourceList>, query: ListQuery,
  * only some serve (OpenShift's Routes) is known. A cluster that doesn't
  * answer adds none. The portal's own (`group`), and any while no `Cluster`
  * matches (they can't be read, or none does), come from `typesCluster`.
+ * Not `enabled`, it asks no cluster, and has what is cached.
  */
-export function useFleetDiscovery(cluster: string, group?: string): { data: ResourceType[] | undefined; error: Error | null } {
+export function useFleetDiscovery(cluster: string, group?: string, { enabled = true }: { enabled?: boolean } = {}): { data: ResourceType[] | undefined; error: Error | null } {
   const { clusters } = useClusters()
   const fanOut = cluster.includes("*")
   const matched = fanOut ? clusters.map((c) => c.metadata.name).filter((name) => glob(cluster, name)) : [cluster]
   // The portal's own types are the hub's alone, which run locally is no `Cluster`.
   const names = (fanOut && group === IDP_GROUP) || matched.length === 0 ? [typesCluster(group)] : matched
   const results = useQueries({
-    queries: names.map(discoveryOptions),
+    queries: names.map((name) => ({ ...discoveryOptions(name), enabled })),
   })
   // By what each cluster last answered, not by the array of them, which is new every render.
   const answered = results.map((r, i) => `${names[i]}@${r.dataUpdatedAt}`).join()

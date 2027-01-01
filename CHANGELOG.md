@@ -68,6 +68,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- With all clusters picked, `⌘K` finds the types any of them serves, such as
+  OpenShift's Routes: it knew the default cluster's alone.
 - Restarts on Overview, and of a CloudNativePG cluster's instances, count every
   container of a pod, and say how long ago the last was: they counted the first
   container alone.

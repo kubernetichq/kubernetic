@@ -27,8 +27,14 @@ type RowType = { group: string; version: string; resource: string }
 
 /** The types a list is of: one, or each of the group's for `*`, once whatever the versions its clusters prefer. */
 export function typesOf(query: { group: string; resource: string }, types: ResourceType[] | undefined): ResourceType[] {
-  const all = (types ?? []).filter((t) => t.group === query.group && (isAnyResource(query) || t.resource === query.resource))
-  return all.filter((t, i) => all.findIndex((x) => x.resource === t.resource) === i)
+  return oncePerType((types ?? []).filter((t) => t.group === query.group && (isAnyResource(query) || t.resource === query.resource)))
+}
+
+/** Each type once, whatever the versions the clusters prefer: in the first's, which the others answer in their own. */
+export function oncePerType(types: ResourceType[]): ResourceType[] {
+  const byType = new Map<string, ResourceType>()
+  for (const t of types) if (!byType.has(`${t.group}/${t.resource}`)) byType.set(`${t.group}/${t.resource}`, t)
+  return [...byType.values()]
 }
 
 /** The type of one of a list's objects: the list's, or for `*` the object's own, by its kind. */
