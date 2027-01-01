@@ -37,7 +37,7 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
   const at: Scope = { cluster: widened.cluster ?? scope.cluster, namespace: widened.namespace ?? scope.namespace }
   const input = useRef<HTMLInputElement>(null)
   const { views } = useViews()
-  const discovery = useFleetDiscovery(at.cluster)
+  const discovery = useFleetDiscovery(at.cluster, undefined, { enabled: open })
   const q = query.trim()
 
   useEffect(
@@ -85,7 +85,7 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
       q,
     )
 
-  const loading = open && (!discovery.data || lists.some((l) => l?.isPending))
+  const loading = open && ((!discovery.data && !discovery.error) || lists.some((l) => l?.isPending))
   // All at once: cmdk selects what comes first, which Enter opens, and would stay on a row the rest came in above.
   const ready = open && !loading
   // The types stay in their order, whatever matches best: what runs is found in one place, over a Namespace of its name.
@@ -154,9 +154,14 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { 
             )}
           </CommandGroup>
         ))}
-        {ready && !groups.length && <p className="py-6 text-center text-sm">No results.</p>}
+        {ready && discovery.data && !groups.length && <p className="py-6 text-center text-sm">No results.</p>}
         {loading && <p className="px-3 py-4 text-center text-sm text-muted-foreground">{q ? "Searching…" : "Loading…"}</p>}
       </CommandList>
+      {ready && discovery.error && (
+        <p role="alert" className="px-3 py-2 text-xs text-muted-foreground">
+          Couldn't search: {discovery.error.message}
+        </p>
+      )}
       {ready && failed.length > 0 && (
         <p role="alert" className="px-3 py-2 text-xs text-muted-foreground">
           Couldn't search {failed.map((f) => f.kind).join(", ")}: {failed[0].message}
