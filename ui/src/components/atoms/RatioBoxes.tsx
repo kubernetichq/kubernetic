@@ -23,7 +23,7 @@ export function ReadyBox({ ready, tone }: { ready: boolean; tone: Tone }) {
  * figure is on hover, with `details` under it, rendered only while that is
  * open.
  */
-export function RatioBoxes({ ready, want, of = "ready", intent, intentOfOne, details }: { ready: number; want: number; /** What they are, said after the figure on hover: `ready`, `completions`. */ of?: string; /** How the object's status reads: the color of what isn't ready. */ intent?: Intent; /** A failure it reads as is one's alone (a pod's status is one container's): the others, which may have ended well, are gray. */ intentOfOne?: boolean; details?: ReactNode }) {
+export function RatioBoxes({ ready, want, of = "ready", intent, details }: { ready: number; want: number; /** What they are, said after the figure on hover: `ready`, `completions`. */ of?: string; /** How the object's status reads: the color of what isn't ready. */ intent?: Intent; details?: ReactNode }) {
   const tone = toneOf(intent, ready)
   const total = Math.max(ready, want)
   return (
@@ -33,7 +33,7 @@ export function RatioBoxes({ ready, want, of = "ready", intent, intentOfOne, det
           {total === 0 ? (
             "-"
           ) : total <= MAX_BOXES ? (
-            Array.from({ length: total }, (_, i) => <ReadyBox key={i} ready={i < ready} tone={intentOfOne && tone === "critical" && i > ready ? "neutral" : tone} />)
+            Array.from({ length: total }, (_, i) => <ReadyBox key={i} ready={i < ready} tone={tone} />)
           ) : (
             // As wide as ten boxes; what isn't ready is never too little to see.
             <span aria-hidden className="flex h-2 w-29 gap-0.5">
