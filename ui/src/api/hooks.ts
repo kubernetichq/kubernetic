@@ -399,6 +399,18 @@ export function useLogs(ref: ObjectRef | null, container: string | undefined) {
   })
 }
 
+/** What a container wrote in its run before its last restart (`restarts`, how many it has had), which is over: read once, never followed. */
+export function usePreviousLogs(ref: ObjectRef | null, container: string | undefined, restarts: number) {
+  return useQuery({
+    queryKey: ref && container ? queryKeys.previousLogs(ref, container, restarts) : ["logs", "disabled"],
+    queryFn: () => api.logs(ref!, container!, true).then(capLogs),
+    enabled: !!ref && !!container,
+    staleTime: Infinity,
+    gcTime: LOGS_GC_MS,
+    retry: false,
+  })
+}
+
 /** One container's logs from each of several pods, each cached and followed as `useLogs` would. */
 export function usePodsLogs(refs: ObjectRef[], container: string | undefined) {
   return useQueries({

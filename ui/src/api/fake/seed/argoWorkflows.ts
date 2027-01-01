@@ -154,7 +154,7 @@ export function stepPod(ctx: BuildCtx, wf: K8sObject, spec: K8sObject["spec"], n
   pod.spec.restartPolicy = "Never"
   // By name, as the kubelet lists them.
   pod.status!.containerStatuses.sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name))
-  for (const s of pod.status!.containerStatuses) s.restartCount = 0
+  for (const s of pod.status!.containerStatuses) (s.restartCount = 0), delete s.lastState
   return pod
 }
 

@@ -8,7 +8,7 @@
 // collector, which the seed and the fake server's reconciler both apply.
 
 import type { K8sObject } from "../../types"
-import { isPodReady, makePod, makeReplicaSet, makeService, makeWorkload, meta, ownerRef, podStateForReplica, templateHash, workloadStatus, type BuildCtx } from "../objects"
+import { initContainerStatuses, isPodReady, makePod, makeReplicaSet, makeService, makeWorkload, meta, ownerRef, podStateForReplica, templateHash, workloadStatus, type BuildCtx } from "../objects"
 import { DAY, HOUR, rng, type Rng } from "../rand"
 import { crd } from "./crds"
 import type { ClusterSeed } from "./fleet"
@@ -233,7 +233,9 @@ export function injectOtel(pod: K8sObject, objs: K8sObject[]) {
     init.push({ name: NODEJS_AGENT, image: instrumentation.spec.nodejs?.image, command: ["cp", "-r", "/autoinstrumentation/.", "/otel-auto-instrumentation-nodejs"] })
     pod.spec.volumes = [...(pod.spec.volumes ?? []), { name: NODEJS_AGENT, emptyDir: { sizeLimit: "200Mi" } }]
   }
-  if (init.length) pod.spec.initContainers = [...(pod.spec.initContainers ?? []), ...init]
+  if (!init.length) return
+  pod.spec.initContainers = [...(pod.spec.initContainers ?? []), ...init]
+  if (pod.status?.startTime) pod.status.initContainerStatuses = initContainerStatuses(pod)
 }
 
 const AGENTS = "ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-"

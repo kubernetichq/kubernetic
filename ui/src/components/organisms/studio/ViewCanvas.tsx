@@ -364,7 +364,6 @@ export function ObjectDesign({
           <div className="flex flex-col gap-4">
             <SummaryDesign spec={spec} onChange={onChange} sample={shownObject!} typeRef={typeRef} selection={selection} onSelect={onSelect} />
             <WidgetsDesign widgets={widgets ?? []} context={context} editing={editing} empty="Widgets under the summary (a Node's pods): add one from the left." />
-            {Array.isArray(sample.status?.conditions) && <FixedCard title="Conditions" hint="Every object with conditions lists them here." />}
           </div>
         ) : shown === "topology" && !widgets ? (
           <div className="flex flex-col gap-2">
@@ -620,14 +619,5 @@ function WidgetsDesign({ widgets, context, editing, empty }: { widgets: Widget[]
     <div className="pt-3">
       <PageCanvas widgets={widgets} context={context} editing={editing} />
     </div>
-  )
-}
-
-function FixedCard({ title, hint }: { title: string; hint: string }) {
-  return (
-    <section className="flex flex-col gap-1 rounded-xl border border-dashed px-4 py-3 opacity-60">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <p className="text-[11px] text-muted-foreground">{hint}</p>
-    </section>
   )
 }

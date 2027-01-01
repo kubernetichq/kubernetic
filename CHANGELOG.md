@@ -20,9 +20,20 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   you turn them on: the form then asks for a bucket.
 - The Postgres cluster form offers Postgres 19, and the latest minor of 18, 17
   and 16. The newest is listed first and picked by default.
+- **See why a pod is failing.** A pod's page lists its containers: what each is
+  doing, its restarts, how it last ended with its exit code, and a link to its
+  logs. Init containers are listed too, and the Logs tab now reads theirs.
+- **Logs from before a restart.** Once a container has restarted, Logs can show
+  what its previous run wrote, as `kubectl logs --previous` does; its last exit
+  on the pod's page opens it.
 
 ### Changed
 
+- An object's conditions are on its Metadata tab, over its labels and
+  annotations, rather than on Overview. What says something is wrong
+  stays on Overview, while it is: a pod no node takes, a Deployment that isn't
+  available or whose rollout stalled, a node that isn't ready or is short of
+  memory or disk.
 - A new Postgres cluster (CloudNativePG) starts small: one instance, a 10Gi
   volume and no backups.
 - The Postgres page is now CloudNativePG, after the operator it shows, as Crunchy
@@ -39,6 +50,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- "Controlled by" on a pod's page opens what it names.
 - Tab reaches a form's pickers, switches and buttons, and every dialog's
   buttons, in Safari and the macOS app: it went from one text field to the next.
 - A form opens on its namespace, or its cluster, while that is still to be

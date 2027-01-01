@@ -104,7 +104,7 @@ export function startTask(ctx: BuildCtx, owner: K8sObject | undefined, taskRun: 
   const template = { metadata: { labels: { ...labels, [TASK_RUN]: run.metadata.name } }, spec: { containers: steps.map((s) => ({ name: `step-${s.name}`, image: s.image, resources: { requests: { cpu: "250m", memory: "256Mi" } } })) } }
   const pod = makePod(ctx, run, template, `${run.metadata.name}-pod`, "Running", ageMs)
   pod.spec.restartPolicy = "Never"
-  for (const s of pod.status!.containerStatuses) s.restartCount = 0
+  for (const s of pod.status!.containerStatuses) (s.restartCount = 0), delete s.lastState
   run.status = { podName: pod.metadata.name, startTime: at, taskSpec: structuredClone(t.task.spec), steps: steps.map((s) => ({ name: s.name, container: `step-${s.name}`, running: { startedAt: at } })) }
   setRun(run, "Unknown", "Running", "Not all Steps in the Task have finished executing", at)
   return { taskRun: run, pod }

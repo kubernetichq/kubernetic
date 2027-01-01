@@ -441,7 +441,7 @@ function cronJobRuns(clusterCtx: BuildCtx, ns: string, nsAge: number, failLatest
         : { exitCode: 1, reason: "Error", startedAt: pod.metadata.creationTimestamp, finishedAt: ago(run.age - i * 2 * MIN - 40 * 1000) }
       pod.status.phase = run.ok ? "Succeeded" : "Failed"
       pod.status.conditions = pod.status.conditions.map((c: { type: string }) => (c.type === "Ready" || c.type === "ContainersReady" ? { ...c, status: "False", reason: "PodCompleted" } : c))
-      pod.status.containerStatuses = pod.status.containerStatuses.map((s: object) => ({ ...s, ready: false, started: false, restartCount: 0, state: { terminated } }))
+      pod.status.containerStatuses = pod.status.containerStatuses.map((s: object) => ({ ...s, ready: false, started: false, restartCount: 0, lastState: undefined, state: { terminated } }))
       out.push(pod)
     }
     job.status = run.ok

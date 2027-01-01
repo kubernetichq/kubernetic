@@ -44,16 +44,17 @@ type fakeCluster struct {
 	updated  []domain.Object
 	deleted  []string
 
-	canI          bool
-	canIErr       error
-	lastVerb      string
-	lastLogTail   int
-	logLines      []string
-	followedSince time.Time
-	followTail    int
-	execCalled    bool
-	execExit      int
-	execErr       error
+	canI            bool
+	canIErr         error
+	lastVerb        string
+	lastLogTail     int
+	lastLogPrevious bool
+	logLines        []string
+	followedSince   time.Time
+	followTail      int
+	execCalled      bool
+	execExit        int
+	execErr         error
 }
 
 func (c *fakeCluster) CanI(_ context.Context, verb string, _ domain.ObjectRef, _ string) (bool, error) {
@@ -61,7 +62,8 @@ func (c *fakeCluster) CanI(_ context.Context, verb string, _ domain.ObjectRef, _
 	return c.canI, c.canIErr
 }
 
-func (c *fakeCluster) Logs(_ context.Context, _ domain.ObjectRef, _ string, tail int) ([]string, error) {
+func (c *fakeCluster) Logs(_ context.Context, _ domain.ObjectRef, _ string, previous bool, tail int) ([]string, error) {
+	c.lastLogPrevious = previous
 	c.lastLogTail = tail
 	return c.logLines, nil
 }
@@ -431,9 +433,12 @@ func TestLogsUsesTheStandardTail(t *testing.T) {
 	f := fleet()
 	f.clusters["prod-eu"].logLines = []string{"a", "b"}
 	svc := NewService(f, time.Second, nil)
-	got, err := svc.Logs(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}, Name: "web"}, "app")
+	got, err := svc.Logs(context.Background(), domain.ObjectRef{TypeRef: domain.TypeRef{Cluster: "prod-eu"}, Name: "web"}, "app", true)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !f.clusters["prod-eu"].lastLogPrevious {
+		t.Fatal("the previous run was not asked for")
 	}
 	if !slices.Equal(got, []string{"a", "b"}) {
 		t.Fatalf("got %q", got)

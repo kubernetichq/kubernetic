@@ -506,7 +506,7 @@ function runJob(cluster: string, job: K8sObject) {
     const p = live()
     if (!p) return
     setPodState(ctx.r, p, "Running")
-    p.status.containerStatuses.forEach((s: { restartCount: number }) => (s.restartCount = 0))
+    p.status.containerStatuses.forEach((s: { restartCount: number; lastState?: unknown }) => ((s.restartCount = 0), delete s.lastState))
     bump(p)
   })
   schedule(6000 + ctx.r.int(0, 4000), () => {
@@ -5107,10 +5107,17 @@ export const fakeServer = {
       }
     }),
 
-  logs: (ref: ObjectRef, container: string) =>
+  logs: (ref: ObjectRef, container: string, previous = false) =>
     respond(() => {
       const { t, obj } = findObject(ref)
       authorize(access(), "get", ref.cluster, t, ref.namespace)
+      if (previous) {
+        const ended = obj.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.lastState?.terminated
+        if (!ended) throw new ApiError(400, "BadRequest", `previous terminated container "${container}" in pod "${ref.name}" not found`)
+        // Another run, other lines.
+        const then = { ...obj, metadata: { ...obj.metadata, uid: `${obj.metadata.uid}/previous` } }
+        return fakeLogs(then, container, all(ref.cluster).filter(isLogged), undefined, Date.parse(ended.finishedAt))
+      }
       return fakeLogs(obj, container, all(ref.cluster).filter(isLogged))
     }),
 

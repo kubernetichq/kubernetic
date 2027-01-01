@@ -191,6 +191,19 @@ export function makePod(
   return pod
 }
 
+/** The statuses of a started pod's init containers: done, but for its sidecars, which run on. */
+export function initContainerStatuses(pod: K8sObject) {
+  const at = pod.metadata.creationTimestamp!
+  return pod.spec.initContainers?.map((c: { name: string; image: string; restartPolicy?: string }) => ({
+    name: c.name,
+    image: c.image,
+    ready: true,
+    started: c.restartPolicy === "Always",
+    restartCount: 0,
+    state: c.restartPolicy === "Always" ? { running: { startedAt: at } } : { terminated: { exitCode: 0, reason: "Completed", startedAt: at, finishedAt: at } },
+  }))
+}
+
 export function setPodState(r: Rng, pod: K8sObject, state: PodState) {
   const started = pod.metadata.creationTimestamp!
   const containers: { name: string; image: string }[] = pod.spec.containers
@@ -201,7 +214,7 @@ export function setPodState(r: Rng, pod: K8sObject, state: PodState) {
     lastTransitionTime: started,
     ...extra,
   })
-  const base = { hostIP: pod.spec.nodeName ? `10.128.0.${r.int(2, 60)}` : undefined, startTime: started, qosClass: "Burstable" }
+  const base = { hostIP: pod.spec.nodeName ? `10.128.0.${r.int(2, 60)}` : undefined, startTime: started, qosClass: "Burstable", ...(pod.spec.initContainers ? { initContainerStatuses: initContainerStatuses(pod) } : {}) }
   switch (state) {
     case "Running":
       pod.status = {
@@ -209,14 +222,20 @@ export function setPodState(r: Rng, pod: K8sObject, state: PodState) {
         phase: "Running",
         podIP: ip,
         conditions: [cond("Initialized", "True"), cond("Ready", "True"), cond("ContainersReady", "True"), cond("PodScheduled", "True")],
-        containerStatuses: containers.map((c) => ({
-          name: c.name,
-          image: c.image,
-          ready: true,
-          started: true,
-          restartCount: r.next() < 0.15 ? r.int(1, 3) : 0,
-          state: { running: { startedAt: started } },
-        })),
+        containerStatuses: containers.map((c) => {
+          const restartCount = r.next() < 0.15 ? r.int(1, 3) : 0
+          // Halfway through its life, when it has restarted.
+          const at = restartCount ? new Date((Date.parse(started) + Date.now()) / 2).toISOString() : started
+          return {
+            name: c.name,
+            image: c.image,
+            ready: true,
+            started: true,
+            restartCount,
+            state: { running: { startedAt: at } },
+            ...(restartCount ? { lastState: { terminated: { exitCode: 1, reason: "Error", startedAt: started, finishedAt: at } } } : {}),
+          }
+        }),
       }
       return
     case "ContainerCreating":

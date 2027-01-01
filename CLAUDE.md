@@ -682,8 +682,11 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Cluster's says `nodesIn: "{{object.metadata.name}}"`, that cluster's
   Nodes beneath it, each opening there. There is no Related tab: what an
   object relates to is its Topology, and lists of it go on its view's
-  `overview` (between Summary and Conditions: a Node's pods, a Cluster's
-  Nodes and Namespaces).
+  `overview` (under Summary: a Node's pods, a Cluster's Nodes and
+  Namespaces). An object's conditions are on its Metadata tab, over its labels:
+  one that says why it doesn't work goes on its view's `summary` or `overview`
+  (a Pod's "Not scheduled", a Deployment's and a Node's
+  "Problems"), there only while it is so.
   What an object lists may live in another cluster, which its topology's
   `cluster` names (an Argo CD application's destination: `clusterAt`): all
   beneath it is read there. Crossplane composites declare

@@ -6,7 +6,19 @@ import { getPath } from "@/lib/path"
 import { renderTopology } from "@/lib/topology"
 
 export const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
-export const waitingOf = (pod: K8sObject, container: string | undefined) => pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.waiting
+/** Those that run before them, sidecars included: they have logs too. */
+export const initContainersOf = (pod: K8sObject): string[] => pod.spec?.initContainers?.map((c: { name: string }) => c.name) ?? []
+const statusOf = (pod: K8sObject, container: string | undefined) => [...(pod.status?.containerStatuses ?? []), ...(pod.status?.initContainerStatuses ?? [])].find((c: { name: string }) => c.name === container)
+export const waitingOf = (pod: K8sObject, container: string | undefined) => statusOf(pod, container)?.state?.waiting
+/**
+ * How a container's run before its last restart ended, and its restarts: undefined where it has had none,
+ * and while it waits to start again (CrashLoopBackOff), when its current log is that same run's.
+ */
+export const previousRunOf = (pod: K8sObject, container: string | undefined): { reason: string; restarts: number } | undefined => {
+  const status = statusOf(pod, container)
+  const ended = status?.lastState?.terminated
+  return ended && status.restartCount && !status.state?.waiting ? { reason: `${ended.reason ?? "Terminated"} (${ended.exitCode})`, restarts: status.restartCount } : undefined
+}
 /** The container kubectl picks when none is named: the one the pod's annotation says, else its first. */
 export const defaultContainer = (pod: K8sObject): string | undefined => {
   const named = pod.metadata.annotations?.["kubectl.kubernetes.io/default-container"]

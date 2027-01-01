@@ -284,12 +284,8 @@ function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: Vie
           ]}
         />
       </section>
-      {/* The view's own (a Node's pods) before what every object has. */}
+      {/* The view's own (a Node's pods). */}
       {!!view?.spec.overview?.length && <PageCanvas widgets={view.spec.overview} context={context} />}
-      {/* Some have no type (a ClusterServiceVersion's, the phases it went through): no conditions, which its view shows as what they are. */}
-      {Array.isArray(obj.status?.conditions) && (!obj.status.conditions.length || obj.status.conditions.some((c: { type?: string }) => c.type)) && (
-        <ConditionsSection conditions={obj.status.conditions} />
-      )}
     </div>
   )
 }
@@ -310,6 +306,19 @@ function ConditionsSection({ conditions }: { conditions: Parameters<typeof Condi
         </CardEdgeContext.Provider>
       </TableCountProvider>
     </section>
+  )
+}
+
+/** What every object has beside its spec: its conditions, where it has some, over its labels and annotations. */
+function MetadataTab({ obj }: { obj: ClusterObject }) {
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Some have no type (a ClusterServiceVersion's, the phases it went through): no conditions, which its view shows as what they are. */}
+      {Array.isArray(obj.status?.conditions) && (!obj.status.conditions.length || obj.status.conditions.some((c: { type?: string }) => c.type)) && (
+        <ConditionsSection conditions={obj.status.conditions} />
+      )}
+      <ViewTab tab={METADATA_TAB} obj={obj} />
+    </div>
   )
 }
 
@@ -602,7 +611,7 @@ export function ResourceDetail({
           <OverviewTab obj={obj} view={view} objRef={objRef} />
         </TabsContent>
         <TabsContent value="metadata">
-          <ViewTab tab={METADATA_TAB} obj={obj} />
+          <MetadataTab obj={obj} />
         </TabsContent>
         {hasTopology && (
           <TabsContent value="topology">

@@ -232,7 +232,7 @@ func (a api) notACluster() error {
 	return domain.NotFound("the local store holds the portal's own objects, and is not a Kubernetes cluster")
 }
 
-func (a api) Logs(context.Context, domain.ObjectRef, string, int) ([]string, error) {
+func (a api) Logs(context.Context, domain.ObjectRef, string, bool, int) ([]string, error) {
 	return nil, a.notACluster()
 }
 

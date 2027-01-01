@@ -351,12 +351,12 @@ func (s *Service) tagged(resource string, obj domain.Object, err error) (domain.
 // the UI keeps of one (MAX_LOG_LINES in ui/src/api/watch.ts).
 const LogTail = 1000
 
-func (s *Service) Logs(ctx context.Context, ref domain.ObjectRef, container string) ([]string, error) {
+func (s *Service) Logs(ctx context.Context, ref domain.ObjectRef, container string, previous bool) ([]string, error) {
 	c, err := s.clusters.Client(ctx, ref.Cluster)
 	if err != nil {
 		return nil, err
 	}
-	return c.Logs(ctx, ref, container, LogTail)
+	return c.Logs(ctx, ref, container, previous, LogTail)
 }
 
 // LogFollowTail is how far back a followed log goes at most, however old `since` is.

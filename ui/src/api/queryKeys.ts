@@ -27,6 +27,8 @@ export const queryKeys = {
   licenses: () => ["licenses"] as const,
   updates: () => ["updates"] as const,
   logs: (r: ObjectRef, container: string) => ["logs", r.cluster, r.namespace ?? "", r.name, container] as const,
+  /** Of the run that ended with the container's restart number `restarts`: another restart, another log. */
+  previousLogs: (r: ObjectRef, container: string, restarts: number) => ["logs", r.cluster, r.namespace ?? "", r.name, container, "previous", restarts] as const,
 }
 
 /**

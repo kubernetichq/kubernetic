@@ -20,10 +20,10 @@ import (
 	"github.com/kubernetichq/kubernetic/backend/internal/domain"
 )
 
-func (c *Cluster) Logs(ctx context.Context, ref domain.ObjectRef, container string, tail int) ([]string, error) {
+func (c *Cluster) Logs(ctx context.Context, ref domain.ObjectRef, container string, previous bool, tail int) ([]string, error) {
 	lines := int64(tail)
 	raw, err := c.typed.CoreV1().Pods(ref.Namespace).GetLogs(ref.Name, &corev1.PodLogOptions{
-		Container: container, TailLines: &lines, Timestamps: true,
+		Container: container, Previous: previous, TailLines: &lines, Timestamps: true,
 	}).DoRaw(ctx)
 	if err != nil {
 		return nil, c.toDomain(err)

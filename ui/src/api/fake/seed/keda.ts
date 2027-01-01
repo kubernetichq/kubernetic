@@ -625,7 +625,7 @@ function jobRun(t: BuildCtx, sj: K8sObject, run: ScaledJobSeed["jobs"][number]):
   const started = ago(run.age)
   const pod = makePod(t, job, job.spec.template, `${job.metadata.name}-${t.r.hash(5)}`, "Running", run.age)
   pod.spec.restartPolicy = "Never"
-  pod.status.containerStatuses.forEach((s: { restartCount: number }) => (s.restartCount = 0))
+  pod.status.containerStatuses.forEach((s: { restartCount: number; lastState?: unknown }) => ((s.restartCount = 0), delete s.lastState))
   if (run.ran === undefined) {
     job.status = { startTime: started, active: 1, ready: 1 }
     return [job, pod]
