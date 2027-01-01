@@ -14,4 +14,5 @@ identifiers) is built. Each doc has a status:
 | [Metrics](metrics.md) | Service and OpenShift Route accepted; tenancy proposed | Where a cluster's PromQL is asked (`Cluster.spec.metrics`): a Service through the service proxy, or OpenShift's querier at its Route with the user's credentials |
 | [Built-ins](built-ins.md) | Accepted | The Pages, views, forms, Profiles and Themes the IDP serves itself; customizing and resetting them on the hub |
 | [MCP](mcp.md) | Proposed | Agents working through the portal as the user: Pages, Views and Forms as their vocabulary, reading, Studio, and actions only as approved plans |
+| [Status in Views](view-status.md) | Proposed | How a View says its type's status, `observedGeneration` for every type, and where CEL comes in (`expression`) beside templates and conditions |
 | [Product and editions](product.md) | Accepted | One product in two editions, Desktop and Portal; in-cluster with a local mode |
