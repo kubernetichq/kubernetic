@@ -843,6 +843,10 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
 - The Logs tab groups the pods beneath an object by what runs them where that is
   of the object's own API group (a PipelineRun's TaskRuns), and opens on the
   container that ended in an error.
+- WebKit (Safari, the macOS app) tabs to text fields alone unless a control has
+  a `tabIndex` of its own, so `Button`, `SelectField` and `Switch` set 0: a bare
+  `<button>` in a form or a dialog needs `tabIndex={0}` too. A form opens on the
+  first required field still empty up to its `autofocus` one (`useOpeningFocus`).
 - A form's `textarea` with `format: yaml` holds fields whose shape only the
   cluster knows (a constraint's `parameters`): checked as it is typed, and the
   manifests read what it says, never its text. A key with nothing after it (`batch:`)

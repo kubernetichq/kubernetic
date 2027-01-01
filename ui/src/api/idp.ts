@@ -931,6 +931,7 @@ export interface FieldSpec {
   /**
    * Focused when the form opens, so typing starts there: the first thing to
    * type, usually the name. One per form, on a `text`, `number` or `textarea`.
+   * A required field before it that is still empty (the namespace) comes first.
    */
   autofocus?: boolean
   /**

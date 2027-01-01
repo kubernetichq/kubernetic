@@ -94,6 +94,8 @@ export function SelectField({
             id={id}
             type="button"
             role="combobox"
+            // Said for WebKit, as a Button's is.
+            tabIndex={0}
             aria-expanded={open}
             aria-describedby={describedBy}
             aria-label={label || id ? undefined : placeholder}

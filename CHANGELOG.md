@@ -39,6 +39,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- Tab reaches a form's pickers, switches and buttons, and every dialog's
+  buttons, in Safari and the macOS app: it went from one text field to the next.
+- A form opens on its namespace, or its cluster, while that is still to be
+  picked, rather than on the field after it.
 - Typing in a long list, such as a form's select, keeps the best match in view:
   it could be scrolled out of sight under the search box.
 - A table in a card with no title, such as a Postgres cluster's Instances, no
