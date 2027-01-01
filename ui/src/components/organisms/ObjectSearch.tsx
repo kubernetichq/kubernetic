@@ -11,6 +11,7 @@ import { PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, DIALOG_LIST } from "@/components/ui/command"
 import { typesOf } from "@/lib/anyType"
 import { onWindowKey } from "@/lib/frame"
+import { SearchFooter } from "@/components/molecules/SearchFooter"
 import { joinNamespaces, splitNamespaces } from "@/lib/names"
 import { matchObjects, MIN_QUERY, OBJECT_LIMIT } from "@/lib/objectSearch"
 import { modHeld } from "@/lib/platform"
@@ -22,9 +23,10 @@ import { namespaceLabel, type Scope } from "@/lib/scope"
  * namespace each a chip, whose × searches beyond it), of the types whose View
  * has a `search`. They are listed by their metadata alone, once something is
  * typed, and matched here. A type whose `search` is a `link` is never listed:
- * a row opens its list, filtered by what is typed.
+ * a row opens its list, filtered by what is typed. The bar at its foot leads
+ * to ⌘K (`onPages`).
  */
-export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boolean; onOpenChange: (o: boolean) => void; query: string; onQuery: (q: string) => void }) {
+export function ObjectSearch({ open, onOpenChange, query, onQuery, onPages }: { open: boolean; onOpenChange: (o: boolean) => void; query: string; onQuery: (q: string) => void; onPages: () => void }) {
   const navigate = useNavigate()
   const { scope } = useScope()
   // The scope picked, never where the screen on show is (an object's page): opening one doesn't narrow the next search.
@@ -182,6 +184,7 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
         </p>
       )}
       {ready && <PartialErrorBanner errors={errors} className="m-1 w-auto" />}
+      <SearchFooter other="Search pages" letter="K" onOther={onPages} />
     </CommandDialog>
   )
 }

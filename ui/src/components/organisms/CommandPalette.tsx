@@ -1,18 +1,17 @@
 import { Compass, Plus } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters, useAvailableForms, useVisiblePages } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useScope } from "@/app/scope"
-import { Kbd } from "@/components/atoms/Kbd"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
+import { SearchFooter } from "@/components/molecules/SearchFooter"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, DIALOG_LIST } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { rankAll, type Searchable } from "@/lib/searchMatch"
 import { onWindowKey } from "@/lib/frame"
-import { MOD, modHeld } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
 /** One result: what it shows, the names it is found by, and where it goes. */
@@ -20,7 +19,7 @@ interface Entry extends Searchable {
   /** Unique among entries (cmdk selects items by value): where it goes, then its label. */
   value: string
   icon: ReactNode
-  /** What tells it apart, on its right: a page's section, a type's group. */
+  /** What tells it apart, on its right: a page's category, a type's group. */
   detail?: string
   mono?: "label" | "detail"
   to: string
@@ -35,9 +34,9 @@ interface Group {
  * ⌘K: jump to any page, form, cluster, or resource type across the fleet.
  * Searching, each group shows its best ten matches, the group with the best
  * match first (`rankAll`). The bar at its foot leads to the search of
- * objects, ⌘/ (`onObjects`), which takes along what is typed.
+ * objects, ⌘/ (`onObjects`); what is typed (`query`) is the same in both.
  */
-export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolean; onOpenChange: (o: boolean) => void; onObjects?: (search: string) => void }) {
+export function CommandPalette({ open, onOpenChange, query, onQuery, onObjects }: { open: boolean; onOpenChange: (o: boolean) => void; query: string; onQuery: (q: string) => void; onObjects: () => void }) {
   const navigate = useNavigate()
   const { pages } = useVisiblePages()
   const { forms, isPending: formsPending } = useAvailableForms()
@@ -105,11 +104,7 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
   // The palette matches, not cmdk: it ranks items within a group but never moves
   // the groups (it looks one up by its React id, while its `data-value` is its
   // heading), shows every match, and counts letters picked across a name.
-  const [search, setSearch] = useState("")
-  useEffect(() => {
-    if (!open) setSearch("")
-  }, [open])
-  const shown = useMemo(() => rankAll(groups, search), [groups, search])
+  const shown = useMemo(() => rankAll(groups, query), [groups, query])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -130,7 +125,7 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
   // scrolled where arrowing down took it, out of sight of it.
   const list = useRef<HTMLDivElement>(null)
   const onSearch = (v: string) => {
-    setSearch(v)
+    onQuery(v)
     requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
   }
 
@@ -138,14 +133,8 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Pages, forms, clusters and resource types" shouldFilter={false} className="sm:max-w-2xl">
       <CommandInput
         placeholder="Search pages, clusters, resource types…"
-        value={search}
+        value={query}
         onValueChange={onSearch}
-        onKeyDown={(e) => {
-          // ⌘/ from here takes along what is typed, as the foot's button does.
-          if (!onObjects || e.key !== "/" || !modHeld(e)) return
-          e.preventDefault()
-          onObjects(search)
-        }}
       />
       <CommandList ref={list} className={DIALOG_LIST}>
         {!shown.length && <p className="py-6 text-center text-sm">No results.</p>}
@@ -165,28 +154,7 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
           </CommandGroup>
         ))}
       </CommandList>
-      {/* What the keys do, in view however long the list is. */}
-      <div className="-mx-1 mt-1 -mb-1 flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
-        <span className="flex items-center gap-1.5">
-          <Kbd>↵</Kbd> Open
-        </span>
-        {onObjects && (
-          <button
-            type="button"
-            tabIndex={0}
-            className="flex items-center gap-1.5 rounded-sm outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-            onClick={() => onObjects(search)}
-            // Its own Enter, not the selected result's.
-            onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}
-          >
-            Search objects
-            <span className="flex gap-1">
-              <Kbd>{MOD}</Kbd>
-              <Kbd>/</Kbd>
-            </span>
-          </button>
-        )}
-      </div>
+      <SearchFooter other="Search objects" letter="/" onOther={onObjects} />
     </CommandDialog>
   )
 }

@@ -7,7 +7,7 @@ import { ObjectSearch } from "./ObjectSearch"
 function Search({ initial }: { initial: string }) {
   const [open, setOpen] = useState(true)
   const [query, setQuery] = useState(initial)
-  return <ObjectSearch open={open} onOpenChange={setOpen} query={query} onQuery={setQuery} />
+  return <ObjectSearch open={open} onOpenChange={setOpen} query={query} onQuery={setQuery} onPages={() => {}} />
 }
 
 const meta = { title: "Organisms/ObjectSearch", component: Search, args: { initial: "payments" } } satisfies Meta<typeof Search>
