@@ -5,7 +5,7 @@ import { isCustomized, parseApiVersion } from "@/lib/k8s"
 import { splitNamespaces } from "@/lib/names"
 import { api, metadataOnly } from "./client"
 import { IDP_GROUP, LOCAL_MODE, type Verb } from "./idp"
-import { DEPENDENT_TYPES, DISCOVERY_STALE_MS, isList, isSlimList, promStaleMs, queryKeys, UNWATCHABLE_GROUPS } from "./queryKeys"
+import { DEPENDENT_TYPES, DISCOVERY_STALE_MS, isList, isSlimList, PACKAGES_GROUP, PACKAGES_STALE_MS, promStaleMs, queryKeys, UNWATCHABLE_GROUPS } from "./queryKeys"
 import { WHOLE, type ClusterObject, type K8sObject, type ListQuery, type ListResult, type ObjectRef, type PortForward, type PortForwardTarget, type ResourceType, type TableColumn, type Update } from "./types"
 import { capLogs, isWatched, unanswered, watchFailed, type WatchSpec } from "./watch"
 import { orFromOtherWindow } from "./windowCache"
@@ -34,6 +34,7 @@ function watched<T>(spec: WatchSpec | null) {
 
 /** A list's freshness: watched, or polled while on screen where it can't be, never asking. */
 function listFreshness(q: ListQuery | null) {
+  if (q?.group === PACKAGES_GROUP) return { staleTime: PACKAGES_STALE_MS }
   if (q && UNWATCHABLE_GROUPS.has(q.group)) return { staleTime: 0, refetchInterval: POLL_INTERVAL }
   return watched<ListResult>(q ? { list: q } : null)
 }

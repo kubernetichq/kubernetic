@@ -44,4 +44,11 @@ export const BUILTIN_TYPES: ResourceType[] = [
   t("metrics.k8s.io", "v1beta1", "pods", "PodMetrics", true),
 ]
 
+/** OLM's aggregated API, where it is installed: what its catalogs offer. Listed, never stored or watched. */
+export const PACKAGE_TYPE: ResourceType = {
+  ...t("packages.operators.coreos.com", "v1", "packagemanifests", "PackageManifest", true),
+  builtin: false,
+  printerColumns: [{ name: "Catalog", type: "string", jsonPath: ".status.catalogSourceDisplayName" }, { name: "Age", type: "date", jsonPath: ".metadata.creationTimestamp" }],
+}
+
 export const METRICS_GROUP = "metrics.k8s.io"

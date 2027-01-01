@@ -315,9 +315,10 @@ func register(api huma.API, svc *app.Service, opts Options) {
 		TypePath
 		Namespace     string `query:"namespace" doc:"Only this namespace; empty for all."`
 		LabelSelector string `query:"labelSelector" example:"app=web"`
+		Name          string `query:"name" doc:"Only the objects of this name."`
 		MetadataOnly  bool   `query:"metadataOnly" doc:"Each object's metadata and its row's cells alone, never the rest: how Secrets are listed."`
 	}) (*body[ListModel], error) {
-		l, err := svc.List(ctx, domain.ListQuery{TypeRef: in.typeRef(), Namespace: in.Namespace, LabelSelector: in.LabelSelector, MetadataOnly: in.MetadataOnly})
+		l, err := svc.List(ctx, domain.ListQuery{TypeRef: in.typeRef(), Namespace: in.Namespace, LabelSelector: in.LabelSelector, Name: in.Name, MetadataOnly: in.MetadataOnly})
 		if err != nil {
 			return nil, toHTTP(err)
 		}

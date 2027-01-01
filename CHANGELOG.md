@@ -11,6 +11,17 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Open what you just created.** The message shown after creating something, by
   a form, from YAML or with an action such as a CronJob's "Run now", has an
   "Open" button that goes to it.
+- **Install an operator by a form.** On the Operators page, "New
+  Operator" lists the catalog's operators, then the channels and versions of the one you
+  pick, and asks whether each install plan waits for approval.
+- A new Postgres cluster (CloudNativePG) can go without backups: turn them off
+  and the form asks for no bucket.
+
+### Changed
+
+- An install plan waiting for approval has Approve as its page's main button;
+  Edit is in the menu beside it. Views can do the same for an action of their
+  own, with `primary`.
 
 ### Fixed
 

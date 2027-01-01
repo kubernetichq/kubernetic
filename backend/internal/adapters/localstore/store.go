@@ -315,7 +315,7 @@ func (s *Store) List(_ context.Context, q domain.ListQuery) (domain.ObjectList, 
 	defer s.mu.Unlock()
 	items := []domain.Object{}
 	for _, e := range s.objects[q.Resource] {
-		if matches(sel, e.obj) {
+		if matches(sel, e.obj) && (q.Name == "" || e.obj.Name() == q.Name) {
 			items = append(items, copyOf(e.obj))
 		}
 	}

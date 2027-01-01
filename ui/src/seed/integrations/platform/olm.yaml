@@ -85,6 +85,7 @@ spec:
       search: true
       pageSize: 10
       filterBy: [stuck]
+      create: true
       order: [{ path: $status, first: [ResolutionFailed, BundleUnpackFailed, InstallPlanFailed, Pending, CatalogSourcesUnhealthy, RequiresApproval, UpgradePending, Installing] }, { path: metadata.name }]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: operators.coreos.com, version: v1alpha1, resource: subscriptions }
     - id: operators
@@ -348,6 +349,7 @@ spec:
       key: "a"
       label: Approve
       icon: circle-check
+      primary: true
       confirm: "OLM will install everything this plan lists: operators, their custom resource types and the permissions they ask for, which may be cluster-wide. This can't be undone, and OLM can't downgrade an operator."
       when:
         - { path: $status, op: eq, value: RequiresApproval }
@@ -439,3 +441,102 @@ spec:
       pageSize: 10
       emptyText: None.
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", group: operators.coreos.com, version: v1alpha1, resource: clusterserviceversions, labelSelector: "!olm.copiedFrom" }
+---
+apiVersion: portal.kubernetic.com/v1alpha1
+kind: Form
+metadata:
+  name: olm-subscription
+spec:
+  title: Operator
+  description: Installs an operator from a catalog and keeps it up to date, by a Subscription to one of its channels. Operator Lifecycle Manager does the rest.
+  icon: puzzle
+  category: Platform
+  target: { group: operators.coreos.com, resource: subscriptions }
+  cluster: "{{values.cluster}}"
+  fields:
+    - { name: cluster, label: Cluster, type: cluster, required: true }
+    - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, help: "Where the operator runs. It needs exactly one OperatorGroup, which says which namespaces the operators there watch." }
+    - name: source
+      label: Catalog
+      type: select
+      required: true
+      # The packages a namespace may install, by their labels: they name the catalogs it reaches.
+      optionsFrom:
+        query: { cluster: "{{values.cluster}}", namespace: "{{values.namespace}}", group: packages.operators.coreos.com, version: v1, resource: packagemanifests }
+        value: metadata.labels.catalog
+    - name: sourceNamespace
+      label: Catalog's namespace
+      type: select
+      required: true
+      optionsFrom:
+        query:
+          cluster: "{{values.cluster}}"
+          namespace: "{{values.namespace}}"
+          group: packages.operators.coreos.com
+          version: v1
+          resource: packagemanifests
+          where: [{ path: metadata.labels.catalog, op: eq, value: "{{values.source}}" }]
+        value: metadata.labels.catalog-namespace
+    - name: package
+      label: Operator
+      type: select
+      required: true
+      placeholder: Pick an operator
+      optionsFrom:
+        query:
+          cluster: "{{values.cluster}}"
+          namespace: "{{values.namespace}}"
+          group: packages.operators.coreos.com
+          version: v1
+          resource: packagemanifests
+          where:
+            - { path: metadata.labels.catalog, op: eq, value: "{{values.source}}" }
+            - { path: metadata.labels.catalog-namespace, op: eq, value: "{{values.sourceNamespace}}" }
+        value: metadata.name
+    - name: channel
+      label: Channel
+      type: select
+      required: true
+      help: The line of versions it follows.
+      optionsFrom:
+        query: &package
+          cluster: "{{values.cluster}}"
+          namespace: "{{values.namespace}}"
+          group: packages.operators.coreos.com
+          version: v1
+          resource: packagemanifests
+          named: "{{values.package}}"
+          labelSelector: "catalog={{values.source}},catalog-namespace={{values.sourceNamespace}}"
+        path: status.channels
+        value: name
+        default: status.defaultChannel
+    - name: version
+      label: First version
+      type: select
+      placeholder: The channel's latest
+      help: "An older one is followed by upgrades to the latest: with Automatic approval, at once."
+      optionsFrom:
+        query: *package
+        path: "status.channels[name={{values.channel}}].entries"
+        value: name
+        label: version
+    - name: approval
+      label: Approval
+      type: select
+      required: true
+      options: [Manual, Automatic]
+      default: Manual
+      help: "Manual: nothing is installed or upgraded until someone approves its install plan. Automatic: every version of the channel, as it comes out."
+  resources:
+    - apiVersion: operators.coreos.com/v1alpha1
+      kind: Subscription
+      metadata:
+        name: "{{values.package}}"
+        namespace: "{{values.namespace}}"
+      spec:
+        name: "{{values.package}}"
+        channel: "{{values.channel}}"
+        source: "{{values.source}}"
+        sourceNamespace: "{{values.sourceNamespace}}"
+        startingCSV: "{{values.version}}"
+        installPlanApproval: "{{values.approval}}"

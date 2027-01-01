@@ -219,7 +219,8 @@ The Form engine gained three generic field features for this, usable
 by any form:
 
 - `type: list`: repeatable, nestable groups of fields.
-- `optionsFrom`: select options listed from a query.
+- `optionsFrom`: select options listed from a query, one per object or, with
+  `path`, one per entry of a list in it.
 - `type: icon`: an icon picker.
 
 ## Built-in objects

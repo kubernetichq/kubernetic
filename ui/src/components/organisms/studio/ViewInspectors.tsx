@@ -215,6 +215,7 @@ function ActionEditor({ action, onChange }: { action: ActionSpec; onChange: (a: 
       <TextField label="Label" value={action.label} onChange={(label) => set({ label })} />
       <SelectField label="Icon" value={action.icon ?? ""} options={ICONS} onChange={(icon) => set({ icon: icon || undefined })} />
       <SwitchField label="Destructive" checked={action.destructive} onChange={(destructive) => set({ destructive })} />
+      <SwitchField label="Main button while offered" checked={action.primary} onChange={(primary) => set({ primary })} />
       <AreaField label="Confirmation" value={action.confirm} onChange={(confirm) => set({ confirm: confirm || undefined })} rows={2} />
       <YamlField label="Patch" value={action.patch} onChange={(patch) => set({ patch: patch as ActionSpec["patch"] })} hint="A JSON merge patch of the object, templated against it ({{object…}}, {{inputs…}}, {{now}})." />
       <YamlField label="Status patch" value={action.status} onChange={(status) => set({ status: status as ActionSpec["status"] })} hint="A merge patch of its status, sent first, for a controller told what to do there. It needs patch on the type's status subresource." />

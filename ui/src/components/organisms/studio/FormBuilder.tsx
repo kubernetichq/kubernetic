@@ -133,7 +133,7 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
         {t === "select" && (
           <>
             <ListField label="Options" value={field.options} onChange={(options) => set({ options })} mono hint="Comma-separated." />
-            <YamlField label="Options from the cluster" value={field.optionsFrom} onChange={(optionsFrom) => set({ optionsFrom: optionsFrom as FieldSpec["optionsFrom"] })} hint="Listed instead of Options." />
+            <YamlField label="Options from the cluster" value={field.optionsFrom} onChange={(optionsFrom) => set({ optionsFrom: optionsFrom as FieldSpec["optionsFrom"] })} hint={"Listed instead of Options: an option per object a query lists, { query, value, label }; or per entry of a list in one, at path."} />
           </>
         )}
         {t === "namespace" && (

@@ -110,7 +110,7 @@ export function isWatched(q: AnyQuery): boolean {
 function targetOf(qc: QueryClient, spec: { list: ListQuery } | { object: ObjectRef }, data: unknown): WatchTarget | undefined {
   if ("list" in spec) {
     const rvs = (data as ListResult | undefined)?.resourceVersions
-    return rvs && Object.keys(rvs).length ? { ...spec.list, resourceVersions: rvs } : undefined
+    return rvs && Object.keys(rvs).length ? { ...spec.list, ...(spec.list.named ? { name: spec.list.named } : {}), resourceVersions: rvs } : undefined
   }
   const rv = (data as ClusterObject | undefined)?.metadata?.resourceVersion
   const { name, ...type } = spec.object

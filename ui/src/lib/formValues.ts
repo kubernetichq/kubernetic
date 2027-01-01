@@ -12,7 +12,7 @@
 // object exists.
 
 import { parse, stringify } from "yaml"
-import type { FieldSpec, Form } from "@/api/idp"
+import type { FieldSpec, Form, Where } from "@/api/idp"
 import type { K8sObject } from "@/api/types"
 import { isAnyResource } from "./anyType"
 import { parseApiVersion } from "./k8s"
@@ -213,7 +213,8 @@ export function valuesFromObjects(form: Form, live: (K8sObject | undefined)[], c
       values[f.name] = coerce(f, value)
       continue
     }
-    const toggles = form.spec.resources.findIndex((tpl) => typeof tpl.$when === "string" && ONLY_VALUE.exec(tpl.$when.trim())?.[1] === f.name)
+    const toggledBy = (when: unknown) => (Array.isArray(when) ? when.some((w: Where) => w.path === `values.${f.name}`) : typeof when === "string" && ONLY_VALUE.exec(when.trim())?.[1] === f.name)
+    const toggles = form.spec.resources.findIndex((tpl) => toggledBy(tpl.$when))
     // Only an object this form created says the toggle was on; one made by hand under the same name doesn't.
     if (f.type === "boolean" && toggles >= 0) values[f.name] = formOf(live[toggles]) === form.metadata.name
     else unknown.push(f.name)

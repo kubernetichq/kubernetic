@@ -119,6 +119,10 @@ type ListQuery struct {
 	TypeRef
 	Namespace     string
 	LabelSelector string
+	// Name lists only the object of this name: of a type where several may
+	// share one, which a get can't tell apart (OLM's PackageManifests, one per
+	// catalog).
+	Name string
 	// MetadataOnly asks for each object's metadata and its row's cells, never
 	// the rest: how the UI lists and shows a Secret, whose values it reads
 	// only to show its YAML or edit it.

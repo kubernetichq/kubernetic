@@ -112,6 +112,8 @@ export interface TypeRef {
 export interface ListQuery extends TypeRef {
   namespace?: string
   labelSelector?: string
+  /** Only the objects of this name: see `Query.named`. */
+  named?: string
   /**
    * Each object's metadata and its row's cells alone (the backend's
    * `metadataOnly`): what a list asks when nothing it is shown by reads

@@ -68,7 +68,7 @@ export interface Backend {
    * through the API server, as the user. 404 without monitoring set up.
    */
   queryRange(cluster: string, q: RangeQuery): Promise<PromMatrix>
-  /** GET /api/clusters/{cluster|glob}/resources/{group|core}/{version}/{resource}?namespace=&labelSelector= */
+  /** GET /api/clusters/{cluster|glob}/resources/{group|core}/{version}/{resource}?namespace=&labelSelector=&name= */
   list(q: ListQuery): Promise<ListResult>
   /** GET /api/clusters/{cluster}/resources/{group|core}/{version}/{resource}/{name}?namespace= */
   get(ref: ObjectRef): Promise<ClusterObject>

@@ -681,7 +681,7 @@ metadata:
   name: postgres-cluster
 spec:
   title: Postgres cluster
-  description: A highly available Postgres cluster run by CloudNativePG, with a primary, streaming replicas, WAL archiving and daily backups to object storage.
+  description: A highly available Postgres cluster run by CloudNativePG, with a primary, streaming replicas and, if you want them, WAL archiving and daily backups to object storage.
   icon: database
   category: Databases
   target: { group: postgresql.cnpg.io, resource: clusters }
@@ -690,7 +690,7 @@ spec:
     - { name: placement, title: Placement, description: "Where the cluster runs, and what it is called there." }
     - { name: postgres, title: Postgres, description: "The instances, the version, and the database the application connects to." }
     - { name: resources, title: Resources, description: "What each instance gets. Every instance gets the same: any may become the primary." }
-    - { name: backups, title: Backups, description: "WAL archiving and base backups to object storage, for point-in-time recovery." }
+    - { name: backups, title: Backups, description: "WAL archiving and base backups to object storage, for point-in-time recovery. Without them, only its replicas protect the data." }
   fields:
     - { name: cluster, label: Cluster, type: cluster, required: true, step: placement }
     - { name: namespace, label: Namespace, type: namespace, clusterField: cluster, required: true, step: placement }
@@ -712,9 +712,10 @@ spec:
     - { name: cpu, label: CPU request, type: select, options: [250m, 500m, "1", "2", "4"], default: 500m, step: resources }
     - { name: memory, label: Memory, type: select, options: [512Mi, 1Gi, 2Gi, 4Gi, 8Gi, 16Gi], default: 2Gi, help: Used as both request and limit., step: resources }
     - { name: maxConnections, label: max_connections, type: select, options: ["100", "200", "300", "500", "1000"], default: "200", help: Put a pooler in front rather than going much higher., step: resources }
-    - { name: bucket, label: Backup bucket, type: text, required: true, placeholder: "gs://acme-pg-backups-staging", help: "WALs are archived here continuously; base backups too. Access is through the cluster's Workload Identity.", step: backups }
-    - { name: retention, label: Keep backups for, type: select, options: [7d, 14d, 30d, 90d], default: 14d, step: backups }
-    - { name: scheduled, label: Daily base backup (02:00 UTC), type: boolean, default: true, step: backups }
+    - { name: backups, label: Back up to object storage, type: boolean, default: true, path: spec.backup.barmanObjectStore, help: "To a Google Cloud Storage bucket, through GKE's Workload Identity. Elsewhere, turn it off and set spec.backup for your storage in the YAML.", step: backups }
+    - { name: bucket, label: Backup bucket, type: text, required: true, placeholder: "gs://acme-pg-backups-staging", help: "WALs are archived here continuously; base backups too. Access is through the cluster's Workload Identity.", when: [{ path: backups, op: eq, value: "true" }], step: backups }
+    - { name: retention, label: Keep backups for, type: select, options: [7d, 14d, 30d, 90d], default: 14d, help: "Empty: all are kept.", when: [{ path: backups, op: eq, value: "true" }], step: backups }
+    - { name: scheduled, label: Daily base backup (02:00 UTC), type: boolean, default: true, when: [{ path: backups, op: eq, value: "true" }], step: backups }
   resources:
     - apiVersion: postgresql.cnpg.io/v1
       kind: Cluster
@@ -739,13 +740,14 @@ spec:
         affinity: { enablePodAntiAffinity: true, topologyKey: topology.kubernetes.io/zone }
         monitoring: { enablePodMonitor: true }
         backup:
+          $when: "{{values.backups}}"
           retentionPolicy: "{{values.retention}}"
           barmanObjectStore:
             destinationPath: "{{values.bucket}}"
             googleCredentials: { gkeEnvironment: true }
             wal: { compression: gzip }
             data: { compression: gzip }
-    - $when: "{{values.scheduled}}"
+    - $when: [{ path: values.backups, op: eq, value: "true" }, { path: values.scheduled, op: eq, value: "true" }]
       apiVersion: postgresql.cnpg.io/v1
       kind: ScheduledBackup
       metadata:

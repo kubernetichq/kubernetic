@@ -27,7 +27,7 @@ const meta = {
   args: { name: "web-service" },
   // Forms default their cluster to the top bar's.
   parameters: { scope: { cluster: "staging-eu-west-1" } },
-  argTypes: { name: { control: "select", options: ["web-service", "argo-workflow", "argo-cron-workflow", "namespace", "persistent-volume", "strimzi-kafka", "strimzi-topic", "strimzi-user", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "opentelemetry-collector", "opentelemetry-instrumentation", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "tekton-pipeline-run", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template", "metallb-address-pool", "metallb-l2-advertisement", "metallb-bgp-peer", "metallb-bgp-advertisement", "longhorn-recurring-job", "longhorn-backup-target", "capi-cluster", "knative-service", "knative-trigger"] } },
+  argTypes: { name: { control: "select", options: ["web-service", "olm-subscription", "argo-workflow", "argo-cron-workflow", "namespace", "persistent-volume", "strimzi-kafka", "strimzi-topic", "strimzi-user", "argocd-application", "argocd-project", "payments-preview", "page", "flux-kustomization", "flux-helm-release", "keda-scaled-object", "keda-scaled-job", "keda-trigger-authentication", "keda-http-scaled-object", "opentelemetry-collector", "opentelemetry-instrumentation", "karpenter-node-pool", "karpenter-ec2-node-class", "secret-provider-class", "velero-schedule", "velero-restore", "sealed-secret", "gatekeeper-constraint", "tekton-pipeline-run", "argo-rollout-canary", "argo-rollout-blue-green", "argo-analysis-template", "metallb-address-pool", "metallb-l2-advertisement", "metallb-bgp-peer", "metallb-bgp-advertisement", "longhorn-recurring-job", "longhorn-backup-target", "capi-cluster", "knative-service", "knative-trigger"] } },
 } satisfies Meta<typeof FormByName>
 export default meta
 type Story = StoryObj<typeof meta>
@@ -55,6 +55,8 @@ export const SealedSecret: Story = { args: { name: "sealed-secret", initialValue
 export const KarpenterNodePool: Story = { args: { name: "karpenter-node-pool", initialValues: { cluster: "prod-us-east-1", name: "batch", nodeClass: "default" } } }
 export const SecretProviderClass: Story = { args: { name: "secret-provider-class", initialValues: { cluster: "staging-eu-west-1", namespace: "payments", name: "ledger" } } }
 export const NewPage: Story = { args: { name: "page" } }
+/** What is picked is read off another object's lists: the catalog's packages, then the channels of one, then the versions of one of those. */
+export const InstallOperator: Story = { args: { name: "olm-subscription", initialValues: { cluster: "ocp-eu-central-1", namespace: "openshift-operators" } } }
 /** A form in steps: Next checks the step's fields before the next opens; the last creates. */
 export const Steps: Story = { args: { name: "postgres-cluster" } }
 export const StepsCompact: Story = { args: { name: "postgres-cluster", layout: "compact" }, decorators: [(S) => <div className="max-w-md"><S /></div>] }

@@ -802,6 +802,15 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `when` asks it only while the values beside it match. A manifest's list is
   made of one by `$each` (each entry read as `item`), and a `$when` may be
   conditions (a `where`), as well as a template: one it turns off is left out.
+- A select's options may be a list inside one object (`optionsFrom.path`: an
+  OLM package's channels, then the versions of the one picked), one picked by
+  the query's `named` (several may share a name, one per catalog, so never a
+  get) and starting at its `default`. A pick that the next list lacks goes
+  when a field it reads changes. OLM's packages (`PACKAGES_GROUP`) can't be
+  watched and are megabytes: kept 5 minutes, never polled.
+- An action an object waits for (an InstallPlan's Approve) is `primary`: its
+  page's main button while its `when` holds and the viewer may run it, Edit
+  then in the menu. Never by type in code, nor without its confirmation.
 - What another type's newest object says of this one (a Pipeline's last run) is
   its View's `newest`, read as `$newest.<name>` by columns, tables' `order` and
   the summary. It is one list for every row, by its metadata and cells alone,

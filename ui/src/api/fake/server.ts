@@ -40,7 +40,8 @@ import {
 } from "./objects"
 import { ago, rng, uid, type Rng } from "./rand"
 import { tableCells, tableColumns } from "./printers"
-import { BUILTIN_TYPES, METRICS_GROUP } from "./registry"
+import { PACKAGES_GROUP } from "../queryKeys"
+import { BUILTIN_TYPES, METRICS_GROUP, PACKAGE_TYPE } from "./registry"
 import { clusterServices, clusterStatus, instanceTemplate, instanceVolumes, isCnpg } from "./seed/cnpg"
 import { backupSpec, finished, invalidSchedule, isVelero, mountedVolumes, repositoryName, repositorySpec, takesNamespace, unavailable, volumeCopy, type MountedVolume } from "./seed/velero"
 import {
@@ -102,7 +103,7 @@ import { checkTarget, claimBackup, claimVolume, finishBackup, isLonghorn, LONGHO
 import { CAPI_NS, clusterApiDenial, isClusterApi, settleWorkloadCluster } from "./seed/clusterapi"
 import { brokerStatus, defaultKnative, generationOf, isBroker, isKnative, isKnativeService, isMissingImage, isOfTemplate, isRevision, isTrigger, knativeDenial, knativeServiceStatus, makeRevision, partsOf, revisionDeployment, revisionsOf, revisionStatus, triggerStatus } from "./seed/knative"
 import { addressPoolStatus, allocate, applyAllocation, FROM_POOL, isAddressPool, isMetallb, METALLB_NS, metallbDenial, poolSize, serviceStatuses, sessionStates } from "./seed/metallb"
-import { copiesOf, csvStatus, installPlan, isCopiedCsv, isCsv, isInstallPlan, isOlm, isOlmSubscription, subscriptionStatus, succeeded } from "./seed/olm"
+import { copiesOf, csvStatus, installPlan, isCopiedCsv, isCsv, isInstallPlan, isOlm, isOlmSubscription, resolveSubscription, subscriptionStatus, succeeded } from "./seed/olm"
 import { defaultRoute, isMachine, isMachineConfigPool, isMachineSet, isOpenShiftRoute, join, machineConfigPoolStatus, MACHINE_NS, machineSetStatus, machinesOf, makeMachine, nodeOfMachine, provision, routeStatus } from "./seed/openshift"
 import { AUDIT_MS, auditStatus, constraintCrd, gatekeeperDenial, gatekeeperPods, isConstraint, isConstraintTemplate, templateStatus } from "./seed/gatekeeper"
 import { advance as advanceSteps, endStep, isArgoWorkflows, isWorkflow, isWorkflowOver, refuseWorkflow, specOf, stepPod, stepTakes } from "./seed/argoWorkflows"
@@ -253,6 +254,8 @@ function typesFor(cluster: string, stored = false): ResourceType[] {
   const crds = [...(getDb().stores.get(cluster)?.values() ?? [])].filter((o) => o.kind === "CustomResourceDefinition" && (stored || !config.uninstalled?.includes(o.spec.group)))
   return [
     ...BUILTIN_TYPES,
+    // Served by OLM itself, where it is.
+    ...(crds.some((c) => c.spec.group === "operators.coreos.com" && c.spec.names.kind === "Subscription") ? [PACKAGE_TYPE] : []),
     ...crds.map<ResourceType>((c) => {
       const v = c.spec.versions.find((x: { storage: boolean }) => x.storage) ?? c.spec.versions[0]
       return {
@@ -1689,6 +1692,20 @@ function reconcileOlm(cluster: string, obj: K8sObject) {
         for (const s of subs()) settle(s, subscriptionStatus(s, "done"))
       })
     })
+  })
+}
+
+/** Finds what a new Subscription asks for, and plans it; nothing where its namespace hasn't exactly one OperatorGroup. */
+function onCreateSubscription(cluster: string, obj: K8sObject) {
+  schedule(1500, () => {
+    const sub = liveOf(cluster, obj)
+    if (!sub || all(cluster, "OperatorGroup", sub.metadata.namespace).filter(isOlm).length !== 1) return
+    const { status, plan } = resolveSubscription(ctxFor(cluster), sub)
+    sub.status = status
+    bump(sub)
+    if (!plan) return
+    put(cluster, plan)
+    reconcileOlm(cluster, plan)
   })
 }
 
@@ -3320,6 +3337,7 @@ function onCreate(cluster: string, obj: K8sObject) {
   if (isTekton(obj)) return reconcileTekton(cluster, obj)
   if (isArgoWorkflows(obj)) return reconcileWorkflow(cluster, obj)
   if (isPgo(obj)) return onCreatePgo(cluster, obj)
+  if (isOlmSubscription(obj)) return onCreateSubscription(cluster, obj)
   if (isVelero(obj)) return onCreateVelero(cluster, obj)
   if (cluster === HUB_CLUSTER && isIdpCluster(obj)) {
     return schedule(1500, () => {
@@ -4526,7 +4544,9 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
   for (const obj of t.group === METRICS_GROUP ? metricsOf(cluster, t) : s.values()) {
     const { group } = parseApiVersion(obj.apiVersion)
     if (group !== t.group || obj.kind !== t.kind) continue
-    if (q.namespace && t.namespaced && obj.metadata.namespace !== q.namespace) continue
+    // A namespace's packages are those of the cluster's own catalogs too.
+    if (q.namespace && t.namespaced && obj.metadata.namespace !== q.namespace && t.group !== PACKAGES_GROUP) continue
+    if (q.named && obj.metadata.name !== q.named) continue
     if (q.name && obj.metadata.name !== q.name) continue
     if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
     if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespace: obj.metadata.namespace, namespaced: t.namespaced })) continue
@@ -4535,7 +4555,7 @@ function listCluster(a: EffectiveAccess, verb: "list" | "watch", cluster: string
   // The built-ins the hub holds no copy of.
   for (const obj of cluster === HUB_CLUSTER && t.group === IDP_GROUP ? getDb().builtIns.values() : []) {
     if (obj.kind !== t.kind || !isOriginal(cluster, t, obj.metadata.name)) continue
-    if (q.name && obj.metadata.name !== q.name) continue
+    if ((q.name && obj.metadata.name !== q.name) || (q.named && obj.metadata.name !== q.named)) continue
     if (!matchesLabelSelector(obj.metadata.labels, q.labelSelector)) continue
     if (!can(a, "get", { cluster, group: t.group, resource: t.resource, namespaced: false })) continue
     items.push(row(obj))
@@ -4599,7 +4619,7 @@ function watchFake(target: WatchTarget, h: WatchHandlers): () => void {
     if (stopped || config.latency === Infinity) return
     if (expired || getDb() !== d) return fail(new ApiError(410, "Expired", `too old resource version${expired ? ` in cluster ${expired}` : ""}`))
     if (config.fail) return fail(new ApiError(config.fail.status, "InternalError", config.fail.message))
-    if (target.group === METRICS_GROUP) return fail(new ApiError(405, "MethodNotAllowed", `the server does not allow this method on the requested resource (${target.resource}.${METRICS_GROUP})`))
+    if (target.group === METRICS_GROUP || target.group === PACKAGES_GROUP) return fail(new ApiError(405, "MethodNotAllowed", `the server does not allow this method on the requested resource (${target.resource}.${target.group})`))
     tick()
     const a = access()
     for (const [cluster, base] of baselines) {
