@@ -522,7 +522,7 @@ export function ResourceDetail({
       view={view}
       terminal={hasLogs ? podsOf : undefined}
       keysWithin={root}
-      onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace)))}
+      onDeleted={onDeleted ?? (() => navigate(paths.list(objRef, objRef.namespace || undefined)))}
     />
   )
 

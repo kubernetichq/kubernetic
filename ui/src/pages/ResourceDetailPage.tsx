@@ -66,7 +66,7 @@ export function ResourceDetailPage() {
           { label: "Explore", to: paths.explore(ref.cluster) },
           { label: ref.cluster, to: paths.explore(ref.cluster) },
           // Back to the list it was opened from (all namespaces, every cluster), else its namespace's.
-          { label: kind, to: place ? paths.list({ ...ref, cluster: place.cluster }, place.namespace || undefined) : paths.list(ref, ref.namespace) },
+          { label: kind, to: place ? paths.list({ ...ref, cluster: place.cluster }, place.namespace || undefined) : paths.list(ref, ref.namespace || undefined) },
           { label: ref.name },
         ]}
         actions={index >= 0 && <RowSteps index={index} count={siblings.length} onPrev={prev && (() => go(prev))} onNext={next && (() => go(next))} />}

@@ -1,24 +1,25 @@
 import { ListFilter } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { useNavigate } from "react-router"
 import { useResourceLists } from "@/api/hooks"
 import { useFleetDiscovery, useViews } from "@/api/idpHooks"
 import type { ClusterError, ClusterObject, ListQuery } from "@/api/types"
 import { useScopeControls, useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
+import { ColumnFilterChips, type ColumnFilterSpec } from "@/components/molecules/ColumnFilters"
 import { PartialErrorBanner } from "@/components/molecules/ErrorState"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { typesOf } from "@/lib/anyType"
 import { onWindowKey } from "@/lib/frame"
-import { splitNamespaces } from "@/lib/names"
+import { joinNamespaces, splitNamespaces } from "@/lib/names"
 import { matchObjects, MIN_QUERY, OBJECT_LIMIT } from "@/lib/objectSearch"
 import { modHeld } from "@/lib/platform"
 import { paths } from "@/lib/routing"
-import { namespaceLabel } from "@/lib/scope"
+import { namespaceLabel, type Scope } from "@/lib/scope"
 
 /**
  * ⌘/: an object by its name, in the cluster and namespace the top bar says,
- * of the types whose View has a `search`. They are listed by their metadata
+ * each a chip whose × searches beyond it, of the types whose View has a `search`. They are listed by their metadata
  * alone, once something is typed, and matched here. A type whose `search` is a
  * `link` is never listed: a row opens its list, filtered by what is typed.
  */
@@ -26,8 +27,15 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
   const navigate = useNavigate()
   const { scope } = useScope()
   const { shown } = useScopeControls()
+  // The top bar's place, less what was taken off it here: for this search alone, the top bar keeps its own.
+  const [widened, setWidened] = useState<Partial<Scope>>({})
+  useEffect(() => {
+    if (!open) setWidened({})
+  }, [open])
+  const at: Scope = { cluster: widened.cluster ?? shown.cluster, namespace: widened.namespace ?? shown.namespace }
+  const input = useRef<HTMLInputElement>(null)
   const { views } = useViews()
-  const discovery = useFleetDiscovery(shown.cluster)
+  const discovery = useFleetDiscovery(at.cluster)
   const q = query.trim()
 
   // Once asked for, kept while it is open: typing anew lists nothing again.
@@ -52,19 +60,19 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
         .sort((a, b) => a.spec.search!.order - b.spec.search!.order)
         .flatMap((v) => typesOf(v.spec.target, discovery.data).map((type) => ({ type, view: v.spec })))
         // In a namespace, only what is in it: a cluster-scoped type has nothing there.
-        .filter(({ type }) => type.namespaced || !shown.namespace),
-    [views, discovery.data, shown.namespace],
+        .filter(({ type }) => type.namespaced || !at.namespace),
+    [views, discovery.data, at.namespace],
   )
   const listed = types.filter((t) => !t.view.search!.link)
   const lists = useResourceLists(
     wanted
       ? listed.map(
           ({ type, view }): ListQuery => ({
-            cluster: shown.cluster,
+            cluster: at.cluster,
             group: type.group,
             version: type.version,
             resource: type.resource,
-            namespace: shown.namespace || undefined,
+            namespace: at.namespace || undefined,
             ...(view.labelSelector ? { labelSelector: view.labelSelector } : {}),
             metadataOnly: true,
           }),
@@ -75,8 +83,8 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
   // The list as the top bar says it: bare where that is the scope, which then applies.
   const toList = (t: { group: string; version: string; resource: string }) =>
     paths.list(
-      { group: t.group, version: t.version, resource: t.resource, cluster: shown.cluster === scope.cluster ? undefined : shown.cluster },
-      shown.namespace === scope.namespace ? undefined : shown.namespace,
+      { group: t.group, version: t.version, resource: t.resource, cluster: at.cluster === scope.cluster ? undefined : at.cluster },
+      at.namespace === scope.namespace ? undefined : at.namespace,
       q,
     )
 
@@ -99,21 +107,39 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
     onOpenChange(false)
     navigate(to)
   }
-  const several = shown.cluster.includes("*")
-  const where = (o: ClusterObject) => [several && o.$cluster, splitNamespaces(shown.namespace).length !== 1 && o.metadata.namespace].filter(Boolean).join(" / ")
-  const place = `${several ? "all clusters" : shown.cluster}, ${namespaceLabel(shown.namespace, "all namespaces")}`
+  const several = at.cluster.includes("*")
+  const where = (o: ClusterObject) => [several && o.$cluster, splitNamespaces(at.namespace).length !== 1 && o.metadata.namespace].filter(Boolean).join(" / ")
+  const place = `${several ? "all clusters" : at.cluster}, ${namespaceLabel(at.namespace, "all namespaces")}`
+  const places: ColumnFilterSpec[] = [
+    { id: "cluster", label: "Cluster", options: [], selected: several ? [] : [at.cluster] },
+    { id: "namespace", label: "Namespace", options: [], selected: splitNamespaces(at.namespace) },
+  ]
+  const everywhere = [several && "all clusters", !at.namespace && "all namespaces"].filter(Boolean).join(", ")
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Search objects" description={`Objects by name, in ${place}`} shouldFilter={false} className="sm:max-w-2xl">
-      <CommandInput placeholder="Search objects by name…" value={query} onValueChange={onQuery} />
-      <p className="px-3 pt-2 text-xs text-muted-foreground">
-        In <span className="font-mono text-foreground">{several ? "all clusters" : shown.cluster}</span>, <span className="font-mono text-foreground">{namespaceLabel(shown.namespace, "all namespaces")}</span>
-      </p>
+      <CommandInput ref={input} placeholder="Search objects by name…" value={query} onValueChange={onQuery} />
+      <div
+        className="flex flex-wrap items-center gap-1.5 px-2 pt-2 text-xs text-muted-foreground"
+        // Typing goes on where it was, and Enter on an × is its own, not the selected result's.
+        onMouseDown={(e) => e.preventDefault()}
+        onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}
+      >
+        <span className="pl-1">In</span>
+        <ColumnFilterChips
+          filters={places}
+          onChange={(id, left) => {
+            setWidened((w) => ({ ...w, ...(id === "cluster" ? { cluster: "*" } : { namespace: joinNamespaces(left) }) }))
+            input.current?.focus()
+          }}
+        />
+        {everywhere && <span>{everywhere}</span>}
+      </div>
       <CommandList className="max-h-[calc(var(--screen-svh)*0.5)]">
         {groups.map(({ type, view, found }) => (
           <CommandGroup key={`${type.group}/${type.resource}`} heading={type.kind}>
             {found.slice(0, OBJECT_LIMIT).map((o) => {
-              const to = paths.objectOf({ cluster: shown.cluster, group: type.group, version: type.version, resource: type.resource }, o)
+              const to = paths.objectOf({ cluster: at.cluster, group: type.group, version: type.version, resource: type.resource }, o)
               return (
                 <CommandItem key={to} value={to} onSelect={() => go(to)}>
                   <DynamicIcon name={view.icon ?? iconForKind(type.kind, type.group)} />

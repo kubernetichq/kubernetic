@@ -25,9 +25,9 @@ export const paths = {
   /** An object drilled into from a Page's table, under that Page; with its kind, where the table is of every type of a group. */
   drill: (page: string, widget: string, r: { cluster: string; namespace?: string; name: string; kind?: string }) =>
     `/p/${e(page)}/${e(widget)}/${e(r.name)}?cluster=${e(r.cluster)}${r.namespace ? `&namespace=${e(r.namespace)}` : ""}${r.kind ? `&kind=${e(r.kind)}` : ""}`,
-  /** A type's list. Its cluster (`*`: all) and namespace are parameters; without them, the scope's apply. `search` is what its search box starts with. */
+  /** A type's list. Its cluster (`*`: all) and namespace are parameters; without them, the scope's apply, which `""` (every namespace) doesn't. `search` is what its search box starts with. */
   list: (t: Omit<TypeRef, "cluster"> & { cluster?: string }, namespace?: string, search?: string) => {
-    const q = [t.cluster && `cluster=${e(t.cluster)}`, namespace && `namespace=${e(namespace)}`, search && `q=${e(search)}`].filter(Boolean).join("&")
+    const q = [t.cluster && `cluster=${e(t.cluster)}`, namespace !== undefined && `namespace=${e(namespace)}`, search && `q=${e(search)}`].filter(Boolean).join("&")
     return `/r/${e(groupToSegment(t.group))}/${e(t.version)}/${e(t.resource)}${q ? `?${q}` : ""}`
   },
   /** An object's own page. A `Cluster` on the hub has its explorer as its page. */

@@ -775,7 +775,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   `target` (`formRequires`, `useAvailableForms`); one with no `target` says what
   it needs in `requires`. The Studio lists them all.
 - ⌘K goes places (pages, forms, clusters, types) and ⌘/ finds objects by name
-  (`ObjectSearch`), in the cluster and namespace the top bar says only. Keep
+  (`ObjectSearch`), in the cluster and namespace the top bar says; an × on
+  either widens that search alone, never the scope. Keep
   objects out of ⌘K, where they would bury the pages: its last row hands over
   what was typed. Which types ⌘/ finds is their Views' `search` (`order`), never
   code: each is listed by its metadata when searched, so a type of very many

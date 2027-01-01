@@ -28,7 +28,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   on the pod's page opens it.
 - **Find an object by name with `⌘/`** (`Ctrl+/`): Deployments, StatefulSets,
   DaemonSets, CronJobs, Services and Namespaces, in the cluster and namespace
-  picked in the top bar, and a row that searches the Pods. A pod's whole name
+  picked in the top bar (an × beside each searches beyond it), and a row that
+  searches the Pods. A pod's whole name
   finds its Deployment. Any other type is added by its View's `search`.
 - **Find what to create on Self-service.** It has a search box (`/`), by name,
   description or category, and groups its forms by category, applications and
