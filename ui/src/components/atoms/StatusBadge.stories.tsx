@@ -15,6 +15,8 @@ export const Critical: Story = { args: { value: "CrashLoopBackOff" } }
 export const Neutral: Story = { args: { value: "ClusterIP" } }
 export const Empty: Story = { args: { value: undefined } }
 export const Overridden: Story = { args: { value: "Warning", intents: { Warning: "warning" } } }
+/** Why, on hover. */
+export const WithReason: Story = { args: { value: "CrashLoopBackOff", why: "worker: back-off 5m0s restarting failed container" } }
 
 /** Every status word the fleet produces, with the intent it maps to. */
 export const Vocabulary: Story = {

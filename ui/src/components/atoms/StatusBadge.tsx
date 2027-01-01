@@ -1,4 +1,6 @@
+import type { ReactNode } from "react"
 import type { Intent } from "@/api/idp"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { intentOf } from "@/lib/status"
 import { cn } from "@/lib/utils"
 import { TruncatedText } from "./TruncatedText"
@@ -26,23 +28,27 @@ export function StatusDot({ intent, className }: { intent: Intent; className?: s
 /**
  * A status word with its intent. Color never carries meaning alone: the word is always shown.
  * A long one (CNPG's "Waiting for the instances to become active") is cut to
- * its column, all of it on hover, rather than widening the column.
+ * its column, all of it on hover, rather than widening the column. `why` is
+ * what its tooltip says instead, rendered only while that is open.
  */
 export function StatusBadge({
   value,
   intent,
   intents,
   className,
+  why,
 }: {
   value: unknown
   intent?: Intent
   intents?: Record<string, Intent>
   className?: string
+  why?: ReactNode
 }) {
   if (value === undefined || value === null || value === "") return <span className="text-muted-foreground">-</span>
   const i = intent ?? intentOf(value, intents)
-  return (
+  const badge = (
     <span
+      tabIndex={why ? 0 : undefined}
       className={cn(
         "inline-flex h-5 max-w-[min(28rem,100%)] items-center gap-1.5 rounded-full border px-2 text-xs font-medium whitespace-nowrap text-foreground",
         TINT[i],
@@ -50,7 +56,14 @@ export function StatusBadge({
       )}
     >
       <StatusDot intent={i} />
-      <TruncatedText text={String(value)} className="min-w-0" />
+      {why ? <span className="min-w-0 truncate">{String(value)}</span> : <TruncatedText text={String(value)} className="min-w-0" />}
     </span>
+  )
+  if (!why) return badge
+  return (
+    <Tooltip hoverable>
+      <TooltipTrigger asChild>{badge}</TooltipTrigger>
+      <TooltipContent className="max-w-[min(28rem,var(--radix-tooltip-content-available-width))] pr-1.5">{why}</TooltipContent>
+    </Tooltip>
   )
 }

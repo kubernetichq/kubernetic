@@ -15,6 +15,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   first: failing ones on top. How long ago a pod last restarted counts on. Yes and no are marks, and zeros and empty
   values are dimmed. A View's or a Page's columns can be shown the same ways, in
   the Studio too.
+- **See why from the status.** Hovering a status that isn't well says why, in a
+  table and on an object's page: a container's error and last exit code, what
+  keeps a pod from being scheduled, the message of the condition behind it, or
+  else its last warning event.
 - **Open what you just created.** The message shown after creating something, by
   a form, from YAML or with an action such as a CronJob's "Run now", has an
   "Open" button that goes to it.
