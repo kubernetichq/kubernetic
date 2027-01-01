@@ -114,7 +114,8 @@ export function SelectField({
             <CommandList>
               {/* cmdk doesn't count what is typed as a match. */}
               {!extra && <CommandEmpty>{custom && !typed ? "Type a name." : "No match."}</CommandEmpty>}
-              <CommandGroup>
+              {/* Mounted afresh once what was typed is wiped out: cmdk leaves the rows as it sorted them. */}
+              <CommandGroup key={typed ? "matching" : "all"}>
                 {options.map((o) => (
                   <CommandItem
                     key={o.value || EMPTY}
