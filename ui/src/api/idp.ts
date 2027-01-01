@@ -269,7 +269,7 @@ export interface OrderBy {
   /** These values lead, in this order; the rest are alike. */
   first?: string[]
   descending?: boolean
-  /** Statuses that read so lead, in this order, whatever their word: `[critical]` puts what fails first. In place of `first`. */
+  /** Statuses that read so lead, in this order, whatever their word: `[critical]` puts what fails first, those of one word together. In place of `first`. */
   firstIntents?: Intent[]
 }
 
