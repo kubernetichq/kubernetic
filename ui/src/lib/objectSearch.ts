@@ -1,7 +1,7 @@
 /** How many objects of a type ⌘/ shows; the rest are in the type's list. */
 export const OBJECT_LIMIT = 5
 /** What is typed before anything is listed: fewer letters would match nearly everything. */
-export const MIN_QUERY = 2
+export const MIN_QUERY = 3
 
 interface Named {
   metadata: { name: string; namespace?: string }
