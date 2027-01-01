@@ -1,13 +1,12 @@
 import { Compass, Plus } from "lucide-react"
 import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { useNavigate } from "react-router"
-import { useDiscovery } from "@/api/hooks"
-import { useClusters, useAvailableForms, useVisiblePages } from "@/api/idpHooks"
-import { DEFAULT_CLUSTER } from "@/api/idp"
+import { useClusters, useAvailableForms, useFleetDiscovery, useVisiblePages } from "@/api/idpHooks"
 import { useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { SearchFooter } from "@/components/molecules/SearchFooter"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, DIALOG_LIST } from "@/components/ui/command"
+import { oncePerType } from "@/lib/anyType"
 import { typeKey } from "@/lib/k8s"
 import { paths } from "@/lib/routing"
 import { rankAll, type Searchable } from "@/lib/searchMatch"
@@ -41,9 +40,9 @@ export function CommandPalette({ open, onOpenChange, query, onQuery, onObjects }
   const { pages } = useVisiblePages()
   const { forms, isPending: formsPending } = useAvailableForms()
   const { clusters } = useClusters()
-  // Types open in the scope's cluster, listed from it when it is one.
+  // The types of every cluster in the scope, where each opens; asked for once it opens, not at every start.
   const { scope } = useScope()
-  const discovery = useDiscovery(scope.cluster === "*" ? DEFAULT_CLUSTER : scope.cluster)
+  const discovery = useFleetDiscovery(scope.cluster, undefined, { enabled: open })
 
   const groups = useMemo<Group[]>(
     () => [
@@ -86,7 +85,7 @@ export function CommandPalette({ open, onOpenChange, query, onQuery, onObjects }
       },
       {
         heading: "Resources",
-        entries: (discovery.data ?? []).map((t) =>
+        entries: oncePerType(discovery.data ?? []).map((t) =>
           entry({
             label: t.kind,
             names: [t.resource, ...(t.shortNames ?? []), t.group],
