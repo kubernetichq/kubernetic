@@ -681,7 +681,8 @@ kind: Form
 metadata:
   name: postgres-cluster
 spec:
-  title: Postgres cluster
+  title: CloudNativePG cluster
+  keywords: [cnpg, postgres, postgresql]
   description: A highly available Postgres cluster run by CloudNativePG, with a primary, streaming replicas and, if you want them, WAL archiving and daily backups to object storage.
   icon: database
   category: Databases
@@ -776,7 +777,8 @@ kind: Form
 metadata:
   name: postgres-database
 spec:
-  title: Postgres database
+  title: CloudNativePG database
+  keywords: [cnpg, postgres, postgresql]
   description: A database in an existing Postgres cluster, owned by one of its roles. The operator creates it and keeps it.
   icon: database
   category: Databases
@@ -808,7 +810,8 @@ kind: Form
 metadata:
   name: postgres-backup
 spec:
-  title: Postgres backup
+  title: CloudNativePG backup
+  keywords: [cnpg, postgres, postgresql]
   description: Take a base backup of a Postgres cluster now, e.g. before a risky migration. Nothing owns it, so retention doesn't remove it.
   icon: archive
   category: Databases
@@ -837,7 +840,8 @@ kind: Form
 metadata:
   name: postgres-backup-schedule
 spec:
-  title: Postgres backup schedule
+  title: CloudNativePG backup schedule
+  keywords: [cnpg, postgres, postgresql]
   description: Base backups of a Postgres cluster on a schedule, kept for the cluster's retention period.
   icon: clock
   category: Databases
@@ -874,7 +878,8 @@ kind: Form
 metadata:
   name: postgres-pooler
 spec:
-  title: Postgres connection pooler
+  title: CloudNativePG connection pooler
+  keywords: [cnpg, postgres, postgresql]
   description: PgBouncer in front of a Postgres cluster, for apps that open many short-lived connections.
   icon: waypoints
   category: Databases

@@ -24,8 +24,11 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 ### Changed
 
 - The Postgres page is now CloudNativePG, after the operator it shows, as Crunchy
-  Postgres is. Searching "postgres" still finds it: a page may have `keywords`
-  that search finds it by.
+  Postgres is, and so are its forms: "New CloudNativePG cluster". Searching
+  "postgres" still finds them: a page or a form may have `keywords` that search
+  finds it by.
+- Search names a form as its title is written: "New Argo CD application", not
+  "New argo cd application".
 - An install plan waiting for approval has Approve as its page's main button;
   Edit is in the menu beside it. Views can do the same for an action of their
   own, with `primary`.

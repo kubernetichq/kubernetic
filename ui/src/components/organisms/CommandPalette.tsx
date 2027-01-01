@@ -67,8 +67,8 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         heading: "Create",
         entries: forms.map((f) =>
           entry({
-            label: `New ${f.spec.title.toLowerCase()}`,
-            names: [f.metadata.name, f.spec.title],
+            label: `New ${f.spec.title}`,
+            names: [f.metadata.name, f.spec.title, ...(f.spec.keywords ?? [])],
             keywords: ["create"],
             icon: <Plus />,
             to: paths.create(f.metadata.name),

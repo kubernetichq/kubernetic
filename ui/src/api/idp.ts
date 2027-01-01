@@ -1477,6 +1477,8 @@ export interface FormStep {
 
 export interface FormSpec {
   title: string
+  /** Other words search finds it by, as a Page's. */
+  keywords?: string[]
   description?: string
   icon?: string
   category?: string
