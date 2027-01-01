@@ -1,4 +1,4 @@
-/** What a header that isn't about being well ends with: True is no state to be proud of, so it is a mark, not a word. */
+/** What a header that isn't about being well ends with: True is no state to be proud of, so it is a checkbox, not a word. */
 const UNWELL = /(paused|suspended|failed|degraded|drifted|disabled|deprecated|stalled|expired|archived|terminated|blocked|rejected)$/i
 
 /** The state a header names by its last word (`Refs resolved`, `Control plane ready`), or whole (`Up to date`). */

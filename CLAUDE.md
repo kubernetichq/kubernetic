@@ -902,7 +902,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Printed cells get a format by their column's name or type (`tableColumn` in
   `lib/columns.ts`), never by the object's type: `x/y` is a `ratio` (boxes,
   coloured by the row's `$status`, alike for every type, the figure on hover),
-  Restarts a `countAge`, a boolean a mark. A cell that says how long ago
+  Restarts a `countAge`, a boolean a checkbox. A cell that says how long ago
   (`14 (2m ago)`) is as of when it was printed, which the backend says on
   those rows alone (`$printedAt`): count on from it, never read it as now.
   A status badge that isn't well says why on hover (`ObjectStatus`), in a

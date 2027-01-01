@@ -14,7 +14,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   it is doing. Sorting by Ready puts the least ready first. DaemonSets and
   ReplicaSets have it too, in place of their counts, which the columns menu
   turns back on. How long ago a pod last restarted counts on. A condition says
-  `Ready` or `NotReady`, not True or False; yes and no are marks, and zeros and
+  `Ready` or `NotReady`, not True or False; yes and no are checkboxes, and zeros and
   empty values are dimmed. A View's or a Page's columns can be shown the same
   ways, in the Studio too.
 - **See why from the status.** Hovering a status that isn't well says why, in a

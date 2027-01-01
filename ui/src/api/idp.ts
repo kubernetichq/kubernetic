@@ -143,7 +143,7 @@ export type ColumnFormat =
   | "ratio"
   /** A count and when it last went up, as `kubectl get` prints a pod's restarts: `14 (2m ago)`, which counts on. */
   | "countAge"
-  /** Yes or no, as a mark. */
+  /** Yes or no, as a checkbox to read, ticked or empty. */
   | "boolean"
 
 export interface Column {
