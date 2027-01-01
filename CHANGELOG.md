@@ -33,6 +33,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   it could be scrolled out of sight under the search box.
 - A table in a card with no title, such as a Postgres cluster's Instances, no
   longer has its search box against the card's top edge.
+- In dark mode, the button that confirms a deletion is white on a deeper red.
 - "What's new" stays closed once you close it: it opened again on leaving the
   Studio.
 - An operator's Subscription that is up to date no longer flips between

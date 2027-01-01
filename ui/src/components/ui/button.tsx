@@ -18,9 +18,9 @@ const buttonVariants = cva(
         destructive:
           "bg-destructive/10 text-destructive hover:not-disabled:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:not-disabled:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         // What a confirmation's button is when it destroys: as solid as the default, where the tint would read as disabled.
-        // Dark mode's red is light, so its text is dark, as the default's is there.
+        // Dark mode's own red is light, to be read as text: behind white it is light mode's.
         "destructive-solid":
-          "bg-destructive text-white hover:not-disabled:bg-destructive/85 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:text-background dark:focus-visible:ring-destructive/40",
+          "bg-destructive text-white hover:not-disabled:bg-destructive/85 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-red-600 dark:hover:not-disabled:bg-red-600/85 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:not-disabled:underline",
       },
       size: {
