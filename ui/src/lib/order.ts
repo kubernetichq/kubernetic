@@ -1,4 +1,4 @@
-import type { OrderBy } from "@/api/idp"
+import type { Intent, OrderBy } from "@/api/idp"
 import { getPath } from "./path"
 import { intentOf } from "./status"
 
@@ -13,7 +13,7 @@ export function compareBy(order: OrderBy[] | undefined): (a: unknown, b: unknown
     for (const s of order ?? []) {
       const x = getPath(a, s.path)
       const y = getPath(b, s.path)
-      const d = s.firstIntents ? rank(s.firstIntents, intentOf(x)) - rank(s.firstIntents, intentOf(y)) : s.first ? rank(s.first, x) - rank(s.first, y) : compareValues(x, y, s.descending)
+      const d = s.firstIntents ? compareIntents(s.firstIntents, x, y) : s.first ? rank(s.first, x) - rank(s.first, y) : compareValues(x, y, s.descending)
       if (d) return d
     }
     return 0
@@ -23,6 +23,12 @@ export function compareBy(order: OrderBy[] | undefined): (a: unknown, b: unknown
 function rank(first: string[], v: unknown): number {
   const i = first.indexOf(String(v))
   return i < 0 ? first.length : i
+}
+
+/** Those that lead are stacked by their word; the rest stay as they were. */
+function compareIntents(first: Intent[], x: unknown, y: unknown): number {
+  const r = rank(first, intentOf(x))
+  return r - rank(first, intentOf(y)) || (r < first.length ? compareValues(x, y) : 0)
 }
 
 function compareValues(x: unknown, y: unknown, descending?: boolean): number {
