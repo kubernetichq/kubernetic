@@ -105,7 +105,7 @@ export const httpBackend: Backend = {
   sealingControllers: (cluster) => request("GET", `/api/clusters/${seg(cluster)}/sealing/controllers`),
   queryRange: (cluster, q) =>
     request("GET", `/api/clusters/${seg(cluster)}/metrics/query_range${query({ source: q.source, query: q.query, start: String(q.start), end: String(q.end), step: String(q.step) })}`),
-  list: (q) => request("GET", `${typePath(q)}${query({ namespace: q.namespace, labelSelector: q.labelSelector, metadataOnly: listMetadataOnly(q) ? "true" : undefined })}`),
+  list: (q) => request("GET", `${typePath(q)}${query({ namespace: q.namespace, labelSelector: q.labelSelector, name: q.named, metadataOnly: listMetadataOnly(q) ? "true" : undefined })}`),
   get: (ref) => request("GET", objectPath(ref, "", { metadataOnly: metadataOnly(ref) ? "true" : undefined })),
   create: (cluster, obj) => request("POST", `/api/clusters/${seg(cluster)}/objects`, obj),
   update: (cluster, obj) => request("PUT", `/api/clusters/${seg(cluster)}/objects`, obj),

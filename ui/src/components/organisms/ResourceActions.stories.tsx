@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { expect, userEvent, waitFor, within } from "storybook/test"
-import { useResource } from "@/api/hooks"
+import { useResource, useResourceList } from "@/api/hooks"
 import { useView } from "@/api/idpHooks"
 import type { ObjectRef } from "@/api/types"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -11,6 +11,13 @@ function ActionsFor({ objRef, variant }: { objRef: ObjectRef; variant: "menu" | 
   const view = useView(objRef.group, objRef.resource)
   if (!obj.data) return <Skeleton className="h-8 w-60" />
   return <ResourceActions target={{ ...objRef, namespaced: !!objRef.namespace }} obj={obj.data} actions={view?.spec.actions} variant={variant} />
+}
+
+/** An install plan nobody approved yet: its name is OLM's, made up. */
+function WaitingPlan() {
+  const type = { cluster: "ocp-eu-central-1", group: "operators.coreos.com", version: "v1alpha1", resource: "installplans" }
+  const plan = useResourceList(type).data?.items.find((o) => o.spec?.approved === false)
+  return plan ? <ActionsFor objRef={{ ...type, namespace: plan.metadata.namespace, name: plan.metadata.name }} variant="buttons" /> : <Skeleton className="h-8 w-60" />
 }
 
 const deploy: ObjectRef = { cluster: "staging-eu-west-1", group: "apps", version: "v1", resource: "deployments", namespace: "storefront", name: "storefront-web" }
@@ -25,6 +32,8 @@ export const DeploymentMenu: Story = { args: { variant: "menu" } }
 const argoApp: ObjectRef = { cluster: "mgmt-eu-west", group: "argoproj.io", version: "v1alpha1", resource: "applications", namespace: "argocd", name: "payments-staging" }
 const pod: ObjectRef = { cluster: "mgmt-eu-west", group: "", version: "v1", resource: "pods", namespace: "argocd", name: "argocd-application-controller-0" }
 
+/** It waits for someone to approve it, so that is its main button (its view's `primary`); Edit is in the menu. */
+export const PrimaryAction: Story = { render: () => <WaitingPlan /> }
 /** Created by the Argo CD application form, so Edit opens that form in a dialog, prefilled from the object. */
 export const ArgoEditWithForm: Story = { args: { objRef: argoApp } }
 /** Bootstrapped by hand, not through the form: Edit still opens the form for Applications, which patches only what changes, and whose manifest can be edited too. */

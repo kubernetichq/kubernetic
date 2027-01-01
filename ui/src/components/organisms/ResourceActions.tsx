@@ -149,7 +149,8 @@ function ActionChanges({ plan }: { plan: ActionPlan }) {
  * disabled, with the reason. Run locally, anything with ports to forward to
  * (a pod, a Service, a workload: `forwardableOf`) offers "Port forward" first.
  *
- * `buttons`, on an object's page: Edit, with the rest behind its chevron,
+ * `buttons`, on an object's page: Edit (or the view's `primary` action, while
+ * it is offered and allowed), with the rest behind its chevron,
  * each with its key (`E`, `#`, an action's own `key`, what `more` binds),
  * bound while shown, also with the focus inside `keysWithin`.
  */
@@ -438,18 +439,25 @@ export function ResourceActions({
   )
 
   if (variant === "buttons") {
-    // One main action, Edit, and the rest behind its chevron, in groups: what the page adds
+    // One main action, Edit unless the object waits for one of its own (`primary`), and the rest behind its chevron, in groups: what the page adds
     // (`more`) and a port forward, the view's actions, the other way to edit, then delete.
+    const primary = visible.find((a) => a.primary && !loading && canRun(a))
+    const rest = visible.filter((a) => a !== primary)
     const first = [...(more ?? []).map((m, i) => <Fragment key={i}>{m.node}</Fragment>), ...(forwardItem ? [forwardItem] : [])]
     const groups = [
       first.length ? first : undefined,
-      visible.length
-        ? visible.map((a) => (
+      rest.length || (primary && allowEdit)
+        ? [...rest.map((a) => (
             <DropdownMenuItem key={a.name} disabled={!canRun(a) || busy} onSelect={() => start(a)}>
               <DynamicIcon name={a.icon} /> {a.label}
               {a.key && <DropdownMenuShortcut>{keyLabel(a.key)}</DropdownMenuShortcut>}
             </DropdownMenuItem>
-          ))
+          )), ...(primary && allowEdit ? [
+            <DropdownMenuItem key="$edit" disabled={!canEdit} onSelect={() => setPending({ kind: "edit" })}>
+              <Pencil /> Edit
+              <DropdownMenuShortcut>{keyLabel(EDIT_KEY)}</DropdownMenuShortcut>
+            </DropdownMenuItem>,
+          ] : [])]
         : undefined,
       allowDelete ? (
         <DropdownMenuItem key="delete" variant="destructive" disabled={!canDelete || del.isPending} onSelect={() => setPending({ kind: "delete" })}>
@@ -480,7 +488,13 @@ export function ResourceActions({
     )
     return (
       <>
-        {allowEdit ? (
+        {primary ? (
+          <SplitButton variant="default" menu={menu} menuLabel={`More actions for ${obj.metadata.name}`} tooltip={{ children: primary.label, shortcut: primary.key && keyLabel(primary.key) }}>
+            <button type="button" disabled={busy} onClick={() => start(primary)}>
+              <DynamicIcon name={primary.icon} /> {primary.label}
+            </button>
+          </SplitButton>
+        ) : allowEdit ? (
           <SplitButton menu={menu} menuLabel={`More actions for ${obj.metadata.name}`} tooltip={canEdit ? { children: "Edit", shortcut: keyLabel(EDIT_KEY) } : editReason}>
             <button type="button" disabled={!canEdit} onClick={() => setPending({ kind: "edit" })}>
               <Pencil /> Edit

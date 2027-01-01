@@ -238,6 +238,9 @@ func (c *Cluster) List(ctx context.Context, q domain.ListQuery) (domain.ObjectLi
 		return domain.ObjectList{}, err
 	}
 	opts := metav1.ListOptions{LabelSelector: q.LabelSelector}
+	if q.Name != "" {
+		opts.FieldSelector = fields.OneTermEqualSelector("metadata.name", q.Name).String()
+	}
 	keep := keeper(m, q.MetadataOnly)
 	list, err := resourceOf(c.tabled(q.MetadataOnly), m, q.Namespace).List(ctx, opts)
 	if err != nil {

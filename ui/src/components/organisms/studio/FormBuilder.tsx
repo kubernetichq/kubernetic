@@ -132,8 +132,12 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
         )}
         {t === "select" && (
           <>
-            <ListField label="Options" value={field.options} onChange={(options) => set({ options })} mono hint="Comma-separated." />
-            <YamlField label="Options from the cluster" value={field.optionsFrom} onChange={(optionsFrom) => set({ optionsFrom: optionsFrom as FieldSpec["optionsFrom"] })} hint="Listed instead of Options." />
+            {field.options?.some((o) => typeof o !== "string") ? (
+              <YamlField label="Options" value={field.options} onChange={(options) => set({ options: options as FieldSpec["options"] })} hint="A list, each a value or { value, label }." />
+            ) : (
+              <ListField label="Options" value={field.options as string[] | undefined} onChange={(options) => set({ options })} mono hint="Comma-separated." />
+            )}
+            <YamlField label="Options from the cluster" value={field.optionsFrom} onChange={(optionsFrom) => set({ optionsFrom: optionsFrom as FieldSpec["optionsFrom"] })} hint={"Listed instead of Options: an option per object a query lists, { query, value, label }; or per entry of a list in one, at path."} />
           </>
         )}
         {t === "namespace" && (
@@ -143,6 +147,9 @@ function FieldInspector({ field, fields, steps, onChange, onRemove }: { field: F
             options={[{ value: "", label: "The top bar's" }, ...clusterFields.map((f) => ({ value: f.name, label: f.label }))]}
             onChange={(clusterField) => set({ clusterField: clusterField || undefined })}
           />
+        )}
+        {t === "namespace" && (
+          <YamlField label="Only those with" value={field.optionsFrom} onChange={(optionsFrom) => set({ optionsFrom: optionsFrom as FieldSpec["optionsFrom"] })} hint="The objects whose namespaces are offered, { query, value: metadata.namespace, order }. Unset: every namespace." />
         )}
         {t === "list" && (
           <>

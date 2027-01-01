@@ -123,7 +123,7 @@ func (s *Service) withBuiltIns(c ClusterAPI, q domain.ListQuery, l domain.Object
 		}
 	}
 	for _, o := range s.builtIns.objects[q.Resource] {
-		if replaced[o.Name()] || !sel.Matches(labels.Set(stringsOf(o.Labels()))) {
+		if replaced[o.Name()] || (q.Name != "" && o.Name() != q.Name) || !sel.Matches(labels.Set(stringsOf(o.Labels()))) {
 			continue
 		}
 		orig, _ := s.builtIns.original(q.Resource, o.Name(), q.Cluster)

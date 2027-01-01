@@ -115,6 +115,9 @@ func TestStoreKeepsObjectsInFiles(t *testing.T) {
 	if err != nil || home.Metadata()["uid"] != meta["uid"] || home.Metadata()["generation"] != float64(2) || home.Labels()["team"] != "a" {
 		t.Errorf("home after reopening: %v %v", home, err)
 	}
+	if l, _ := s.List(ctx, domain.ListQuery{TypeRef: typeRef("pages"), Name: "nothing-has-this-name"}); len(l.Items) != 0 {
+		t.Errorf("a name nothing has lists %d objects", len(l.Items))
+	}
 	l, _ := s.List(ctx, domain.ListQuery{TypeRef: typeRef("pages"), LabelSelector: "team=a"})
 	if len(l.Items) != 1 || l.Items[0].Name() != "home" {
 		t.Errorf("by label: %v", l.Items)

@@ -11,9 +11,29 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Open what you just created.** The message shown after creating something, by
   a form, from YAML or with an action such as a CronJob's "Run now", has an
   "Open" button that goes to it.
+- **Install an operator by a form.** On the Operators page, "New
+  Operator" lists the catalog's operators, then the channels and versions of the one you
+  pick, and asks whether each install plan waits for approval. It offers the
+  namespaces operators can be installed in, starting at one for the whole
+  cluster.
+- A new Postgres cluster (CloudNativePG) can go without backups: turn them off
+  and the form asks for no bucket.
+- The Postgres cluster form offers Postgres 19, and the latest minor of 18, 17
+  and 16. The newest is listed first and picked by default.
+
+### Changed
+
+- An install plan waiting for approval has Approve as its page's main button;
+  Edit is in the menu beside it. Views can do the same for an action of their
+  own, with `primary`.
 
 ### Fixed
 
+- Typing in a long list, such as a form's select, keeps the best match in view:
+  it could be scrolled out of sight under the search box.
+- A table in a card with no title, such as a Postgres cluster's Instances, no
+  longer has its search box against the card's top edge.
+- In dark mode, the button that confirms a deletion is white on a deeper red.
 - "What's new" stays closed once you close it: it opened again on leaving the
   Studio.
 - An operator's Subscription that is up to date no longer flips between

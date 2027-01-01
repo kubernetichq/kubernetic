@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Command as CommandPrimitive } from "cmdk"
+import { Command as CommandPrimitive, useCommandState } from "cmdk"
 import { cn } from "@/lib/utils"
 import { VERBATIM } from "@/lib/verbatim"
 
@@ -91,12 +91,29 @@ function CommandInput({
   )
 }
 
+/**
+ * The list goes back to its top whenever what is typed changes: cmdk scrolls
+ * to the best match before it sorts the rows, so it would leave the list
+ * somewhere down, that match out of sight above.
+ */
 function CommandList({
   className,
+  ref,
   ...props
 }: React.ComponentProps<typeof CommandPrimitive.List>) {
+  const list = React.useRef<HTMLDivElement>(null)
+  React.useImperativeHandle(ref, () => list.current!)
+  const search = useCommandState((s) => s.search)
+  const shown = React.useRef(search)
+  // After cmdk's own, which runs in a layout effect.
+  React.useEffect(() => {
+    if (shown.current === search) return
+    shown.current = search
+    list.current?.scrollTo({ top: 0 })
+  }, [search])
   return (
     <CommandPrimitive.List
+      ref={list}
       data-slot="command-list"
       className={cn(
         "no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto overscroll-contain outline-none",

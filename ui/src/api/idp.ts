@@ -284,6 +284,12 @@ export interface Query {
   namespace?: string
   /** `app=web,tier!=cache`, or a single placeholder bound to a label map such as `spec.selector.matchLabels`. */
   labelSelector?: string
+  /**
+   * Only the objects of this name. In a select's options, not a widget's
+   * query: for a type where several may share one, told apart by their labels
+   * (OLM's PackageManifests, one per catalog).
+   */
+  named?: string
   where?: Where[]
   /** Only the objects no other object covers: the namespaces no backup schedule includes. */
   uncoveredBy?: Coverage
@@ -861,8 +867,17 @@ export type Page = Typed<PageSpec>
  */
 export interface OptionsFrom {
   query: Query
+  /**
+   * Path to a list in the object: an option per entry of it rather than per
+   * object, which `value` and `label` then read, in the list's own order
+   * (`order` isn't read). Templated as the query is, and waiting alike: the
+   * versions of the channel picked, `status.channels[name={{values.channel}}].entries`.
+   */
+  path?: string
   /** Path to each option's value, e.g. `metadata.name`. */
   value: string
+  /** Path, in the object, to the one a required field starts at: a package's `status.defaultChannel`. */
+  default?: string
   /** What the option shows: a path, e.g. `spec.title`, or a template read against the object. Omitted: the value. */
   label?: string
   /** What comes first: the newest revision. Omitted: by label. */
@@ -930,8 +945,14 @@ export interface FieldSpec {
   format?: "cron" | "yaml"
   min?: number
   max?: number
-  options?: string[]
-  /** For `select`: options listed from the cluster instead of `options`. */
+  /** For `select`: what may be picked, in this order; one with a `label` shows that, its value beside it (`{ value: 19.0-system-trixie, label: "19.0" }`). */
+  options?: (string | { value: string; label: string })[]
+  /**
+   * For `select`: options listed from the cluster instead of `options`. For
+   * `namespace`: only the namespaces these objects are in, starting at the
+   * first where the top bar's isn't one (an operator's: those with an
+   * OperatorGroup); any, where there are none or they may not be listed.
+   */
   optionsFrom?: OptionsFrom
   /** For `list`: the fields of each item. */
   fields?: FieldSpec[]
@@ -1015,6 +1036,12 @@ export interface ActionSpec {
    */
   key?: string
   destructive?: boolean
+  /**
+   * While it is offered, the object's page has it as its main button, in
+   * Edit's place, which moves into the menu: for an object that waits for
+   * someone to do just that (an InstallPlan to approve). Of several, the first.
+   */
+  primary?: boolean
   /** Confirmation prompt (templated against the object). */
   confirm?: string
   /** Inputs collected before running; available as `inputs.<name>`. */

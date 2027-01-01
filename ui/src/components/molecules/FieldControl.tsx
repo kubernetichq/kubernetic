@@ -1,8 +1,8 @@
 import { ArrowDown, ArrowUp, Plus, X } from "lucide-react"
 import { arrayMove } from "@dnd-kit/sortable"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useResourceList } from "@/api/hooks"
-import type { ClusterEnvironment, FieldSpec } from "@/api/idp"
+import type { ClusterEnvironment, FieldSpec, OptionsFrom } from "@/api/idp"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { CronHint } from "@/components/atoms/CronText"
 import { DynamicIcon, ICON_NAMES } from "@/components/atoms/DynamicIcon"
@@ -17,6 +17,8 @@ import { objectOptions, optionsQuery } from "@/lib/options"
 import { getPath } from "@/lib/path"
 import { cronError } from "@/lib/cron"
 import { emptySealedValue, sealedError, type SealedValue } from "@/lib/seal"
+import { slimPath, slimQuery, slimTemplate, slimWhere } from "@/lib/slim"
+import { hasTemplate } from "@/lib/template"
 import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
 import { SealedControl, type SealingInfo } from "./SealedControl"
@@ -90,30 +92,76 @@ function usePickSole(choices: string[] | undefined, value: unknown, onChange: (v
   }, [sole, empty, disabled, onChange])
 }
 
+const optionValue = (o: string | { value: string }) => (typeof o === "string" ? o : o.value)
+
+/** An option shown by its label, its value beside it where that says something else. */
+const labelled = (o: { value: string; label: string }) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> })
+
+/** Whether its options are told by the objects' metadata alone, which is then all that is asked for. */
+function readsMetadata(from: OptionsFrom): boolean {
+  const reads = (p: string | undefined) => (p && hasTemplate(p) ? slimTemplate(p, from.query) : slimPath(p, from.query))
+  return !from.path && !from.default && reads(from.value) && reads(from.label) && slimWhere(from.query.where, from.query) && !from.order?.length
+}
+
 /** A select whose options are the objects a query lists, once the fields the query reads are filled in. */
 function QuerySelect({ id, describedBy, field, value, onChange, disabled, values, object }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; values?: Record<string, unknown>; object?: unknown }) {
   const from = field.optionsFrom!
-  const { query, missing } = optionsQuery(from, { values, object })
+  const { query, path, missing } = optionsQuery(from, { values, object })
   const waiting = missing.length > 0
-  const list = useResourceList(waiting ? null : query)
-  const options: { value: string; label: string }[] = objectOptions(from, list.data?.items ?? [], query)
+  const list = useResourceList(waiting ? null : slimQuery(query, readsMetadata(from)))
+  const options: { value: string; label: string }[] = objectOptions(from, list.data?.items ?? [], query, path)
+  const has = (v: unknown) => options.some((o) => o.value === v)
+  // Asked again for something else (another package picked), what was picked of the last goes unless
+  // it is there too. What the form opened with stays, whatever the list says.
+  const asked = JSON.stringify([query, path])
+  const answered = useRef<string>(undefined)
+  const gone = !!value && !has(value)
+  useEffect(() => {
+    if (waiting || !list.data) return
+    const moved = answered.current !== undefined && answered.current !== asked
+    answered.current = asked
+    if (moved && gone && !disabled) onChange(undefined)
+  }, [waiting, list.data, asked, gone, disabled, onChange])
+  const start = from.default && field.required ? getPath(list.data?.items.find((o) => matchesWhere(o, query.where)), from.default) : undefined
   // Nothing to pick says where it was looked for: another namespace may have some.
   const none = list.data && !options.length ? (query.namespace ? `None in ${query.namespace}` : "None there") : undefined
   // One that may be left empty stays so: empty says something of its own (the default storage location).
-  usePickSole(list.data && field.required ? options.map((o) => o.value) : undefined, value, onChange, disabled)
+  usePickSole(list.data && field.required ? (has(start) ? [String(start)] : options.map((o) => o.value)) : undefined, value, onChange, disabled)
   // A value the list no longer has (deleted, or not visible to this user) stays selectable, so it isn't silently lost.
-  if (typeof value === "string" && value && !options.some((o) => o.value === value)) options.unshift({ value, label: value })
+  if (typeof value === "string" && value && !has(value)) options.unshift({ value, label: value })
+  // One that may be left empty can be emptied again.
+  const empty = !field.required && !!value ? [{ value: "", label: <span className="text-muted-foreground">{field.placeholder ?? "None"}</span> }] : []
   return (
     <SelectField
       id={id}
       describedBy={describedBy}
       value={value as string | undefined}
       disabled={disabled || list.isPending}
-      placeholder={waiting ? "Fill in the fields before it" : list.isPending ? "Loading…" : (none ?? "Select…")}
-      options={options.map((o) => ({ value: o.value, keywords: [o.label], label: o.label === o.value ? o.value : <span className="flex items-baseline gap-2">{o.label}<span className="font-mono text-[11px] text-muted-foreground">{o.value}</span></span> }))}
-      onChange={onChange}
+      placeholder={waiting ? "Fill in the fields before it" : list.isPending ? "Loading…" : (none ?? field.placeholder ?? "Select…")}
+      options={[...empty, ...options.map(labelled)]}
+      onChange={(v) => onChange(v || undefined)}
     />
   )
+}
+
+/**
+ * A namespace, one of those a query's objects name (`optionsFrom`): those with
+ * an OperatorGroup. It starts at the first of them unless the top bar's is one.
+ * `fallback`, any namespace, where there are none or they may not be listed.
+ */
+function NamespaceSelect({ id, describedBy, field, value, onChange, disabled, values, fallback }: { id: string; describedBy?: string; field: FieldSpec; value: unknown; onChange: (v: unknown) => void; disabled?: boolean; values?: Record<string, unknown>; fallback: ReactNode }) {
+  const from = field.optionsFrom!
+  const { query, missing } = optionsQuery(from, { values })
+  const waiting = missing.length > 0
+  const list = useResourceList(waiting ? null : query)
+  const names = objectOptions(from, list.data?.items ?? [], query).map((o) => o.value)
+  const start = names.length && !names.includes(String(value ?? "")) ? names[0] : undefined
+  useEffect(() => {
+    if (start && !disabled) onChange(start)
+  }, [start, disabled, onChange])
+  // Editing, where it is stays said, one of them or not.
+  if (disabled || waiting || (!list.isPending && !names.length)) return fallback
+  return <SelectField id={id} describedBy={describedBy} value={start ? undefined : (value as string | undefined)} disabled={list.isPending} placeholder={list.isPending ? "Loading…" : "Select a namespace"} options={names.map((n) => ({ value: n, label: n }))} onChange={onChange} />
 }
 
 let lastKey = 0
@@ -295,10 +343,10 @@ export function FieldControl({
   const describedBy = error ? `${id}-error` : field.help ? `${id}-help` : undefined
   const choices =
     field.type === "select" && !field.optionsFrom
-      ? field.required ? field.options : undefined
+      ? field.required ? field.options?.map(optionValue) : undefined
       : field.type === "cluster" && !options?.loading
         ? options?.clusters?.filter((c) => !c.disabled).map((c) => c.name)
-        : field.type === "namespace" && !options?.loading
+        : field.type === "namespace" && !field.optionsFrom && !options?.loading
           ? options?.namespaces
           : undefined
   usePickSole(choices, value, onChange, disabled)
@@ -338,7 +386,19 @@ export function FieldControl({
       control = field.optionsFrom ? (
         <QuerySelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} object={options?.object} />
       ) : (
-        <SelectField id={id} describedBy={describedBy} value={value as string | undefined} disabled={disabled} options={[...(clearable ? [{ value: "", label: <span className="text-muted-foreground">None</span> }] : []), ...(field.options ?? []).map((o) => ({ value: o, label: o }))]} onChange={onChange} />
+        <SelectField
+          id={id}
+          describedBy={describedBy}
+          value={value as string | undefined}
+          disabled={disabled}
+          options={[
+            ...(clearable ? [{ value: "", label: <span className="text-muted-foreground">None</span> }] : []),
+            // What an object edited has stays selectable, though no longer offered (an older version).
+            ...(typeof value === "string" && value && !field.options?.some((o) => optionValue(o) === value) ? [value] : []).map((v) => ({ value: v, label: v })),
+            ...(field.options ?? []).map((o) => (typeof o === "string" ? { value: o, label: o } : labelled(o))),
+          ]}
+          onChange={onChange}
+        />
       )
       break
     case "icon":
@@ -389,6 +449,7 @@ export function FieldControl({
           onChange={onChange}
         />
       )
+      if (field.optionsFrom) control = <NamespaceSelect id={id} describedBy={describedBy} field={field} value={value} onChange={onChange} disabled={disabled} values={options?.values} fallback={control} />
       break
     }
     case "keyvalue": {

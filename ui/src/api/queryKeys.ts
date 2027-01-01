@@ -17,7 +17,7 @@ export const queryKeys = {
   promRange: (cluster: string, query: string, windowSec: number, stepSec: number, source = "") => ["prometheus", cluster, source, query, windowSec, stepSec] as const,
   type: (group: string, resource: string) => ["k8s", group, resource] as const,
   /** A metadata-only one is an entry apart: see `isSlimList`. */
-  list: (q: ListQuery) => [...queryKeys.type(q.group, q.resource), "list", q.cluster, q.namespace ?? "", q.labelSelector ?? "", ...(q.metadataOnly ? ["metadata"] : [])] as const,
+  list: (q: ListQuery) => [...queryKeys.type(q.group, q.resource), "list", q.cluster, q.namespace ?? "", q.labelSelector ?? "", ...(q.metadataOnly ? ["metadata"] : []), ...(q.named ? [`name=${q.named}`] : [])] as const,
   /** A `whole` one is an entry apart, which only what asked for it reads. */
   object: (r: ObjectRef) => [...queryKeys.type(r.group, r.resource), "object", r.cluster, r.namespace ?? "", r.name, ...(r[WHOLE] ? ["whole"] : [])] as const,
   /** Under `k8s` so any write refreshes it. */
@@ -48,8 +48,16 @@ export const DISCOVERY_STALE_MS = 5 * 60_000
 /** How long an answer of Prometheus' over time is good for: a new point comes every step. */
 export const promStaleMs = (stepSec: number) => Math.max(stepSec, 30) * 1000
 
-/** metrics-server's lists (`metrics.k8s.io`, `kubectl top`) can't be watched: the API server answers 405. */
-export const UNWATCHABLE_GROUPS = new Set(["metrics.k8s.io"])
+/** OLM's packages, from its aggregated API. */
+export const PACKAGES_GROUP = "packages.operators.coreos.com"
+
+/**
+ * Lists that can't be watched: the API server answers 405. metrics-server's
+ * (`metrics.k8s.io`, `kubectl top`), and OLM's packages, which change only as
+ * a catalog does, so they are kept a while rather than polled.
+ */
+export const UNWATCHABLE_GROUPS = new Set(["metrics.k8s.io", PACKAGES_GROUP])
+export const PACKAGES_STALE_MS = 5 * 60_000
 
 /**
  * Whether the app's windows may copy a query's data from each other

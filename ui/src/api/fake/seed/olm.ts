@@ -9,6 +9,7 @@
 // a plan is approved.
 
 import { parseApiVersion } from "@/lib/k8s"
+import { PACKAGES_GROUP } from "../../queryKeys"
 import type { K8sObject } from "../../types"
 import { makeDeploymentChain, makePod, meta, ownerRef, type BuildCtx } from "../objects"
 import { ago, DAY, HOUR, MIN, rng, type Rng } from "../rand"
@@ -55,7 +56,20 @@ const OPERATORS: Operator[] = [
   },
   { name: "compliance-operator", namespace: "openshift-compliance", displayName: "Compliance Operator", description: "Scans the cluster against security profiles.", channel: "stable", csv: "compliance-operator", deployment: "compliance-operator" },
 ]
-const operatorOf = (csv: string) => OPERATORS.find((o) => csv.startsWith(`${o.csv}.v`))
+const operatorOf = (csv: string) => PACKAGES.find((o) => csv.startsWith(`${o.csv}.v`))
+
+/** Others its catalog has, with the versions of each channel, the newest first. */
+const PACKAGES: (Operator & { more?: string[]; versions: string[] })[] = [
+  ...OPERATORS.map((o) => ({ ...o, versions: { "web-terminal": ["1.13.0", "1.12.1"], "cluster-logging": ["6.3.2", "6.3.1", "6.3.0"], nfd: ["4.20.0"], "compliance-operator": ["1.8.0", "1.7.1"] }[o.name]! })),
+  { name: "file-integrity-operator", namespace: "", displayName: "File Integrity Operator", description: "Checks that the files of the nodes are as they were.", channel: "stable", csv: "file-integrity-operator", deployment: "file-integrity-operator", versions: ["1.3.6", "1.3.5"] },
+  { name: "openshift-pipelines-operator-rh", namespace: "", displayName: "Red Hat OpenShift Pipelines", description: "Tekton, installed and kept up to date.", channel: "latest", more: ["pipelines-1.19"], csv: "openshift-pipelines-operator-rh", deployment: "openshift-pipelines-operator", everywhere: true, versions: ["1.20.0", "1.19.2", "1.19.1"] },
+]
+const packageOf = (name: string) => PACKAGES.find((p) => p.name === name)
+/** A channel's versions: one named for a minor (`pipelines-1.19`) has that one's alone. */
+const versionsIn = (p: (typeof PACKAGES)[number], channel: string) => {
+  const minor = /-(\d+\.\d+)$/.exec(channel)?.[1]
+  return p.more?.includes(channel) && minor ? p.versions.filter((v) => v.startsWith(`${minor}.`)) : p.versions
+}
 
 /** The types its operators add, each a CRD: what `OPERATORS` own. */
 export const OLM_OWNED = OPERATORS.flatMap((o) => o.owned ?? [])
@@ -172,8 +186,9 @@ function makeSubscription(ctx: BuildCtx, op: Pick<Operator, "name" | "namespace"
 /** What approving a plan makes, in its turn: the version, not running yet, and what runs it. */
 export function installPlan(ctx: BuildCtx, plan: K8sObject): { csv: K8sObject; runs: K8sObject[] } | undefined {
   const name: string = plan.spec.clusterServiceVersionNames[0]
-  const op = operatorOf(name)
-  if (!op) return undefined
+  const found = operatorOf(name)
+  if (!found) return undefined
+  const op = { ...found, namespace: plan.metadata.namespace! }
   const version = name.slice(op.csv.length + 2)
   const csv = makeCsv(ctx, op, version, undefined, 0)
   const at = new Date().toISOString()
@@ -182,6 +197,26 @@ export function installPlan(ctx: BuildCtx, plan: K8sObject): { csv: K8sObject; r
 }
 
 export const succeeded = (csv: K8sObject) => ({ ...csv.status, ...csvStatus(...SUCCEEDED, new Date().toISOString(), csv.status.conditions) })
+
+/**
+ * What a new Subscription gets: its install plan, and its status naming it;
+ * that its package or version isn't there, where it isn't.
+ */
+export function resolveSubscription(ctx: BuildCtx, sub: K8sObject): { status: K8sObject["status"]; plan?: K8sObject } {
+  const at = new Date().toISOString()
+  const p = packageOf(sub.spec.name)
+  const versions = p && [p.channel, ...(p.more ?? [])].includes(sub.spec.channel) ? versionsIn(p, sub.spec.channel) : []
+  const version = sub.spec.startingCSV ? versions.find((v) => csvName(p!, v) === sub.spec.startingCSV) : versions[0]
+  if (!p || !version) {
+    return { status: { lastUpdated: at, conditions: [healthy(at), cond("ResolutionFailed", "True", at, "ConstraintsNotSatisfiable", `constraints not satisfiable: no operators found in channel ${sub.spec.channel} of package ${sub.spec.name} in the catalog referenced by subscription ${sub.metadata.name}, subscription ${sub.metadata.name} exists`)] } }
+  }
+  const plan = makePlan(ctx, { ...p, namespace: sub.metadata.namespace! }, sub, version, "RequiresApproval", 1, 0)
+  plan.spec.approved = sub.spec.installPlanApproval !== "Manual"
+  return {
+    plan,
+    status: { state: "UpgradePending", currentCSV: csvName(p, version), installPlanRef: planRef(plan), installPlanGeneration: 1, lastUpdated: at, conditions: [healthy(at), cond("InstallPlanPending", "True", at, "RequiresApproval")] },
+  }
+}
 
 /** What a Subscription says while its approved plan is carried out, and once it is. */
 export function subscriptionStatus(sub: K8sObject, doing: "Installing" | "done") {
@@ -220,6 +255,21 @@ export function olmObjects(c: ClusterSeed, ctx: BuildCtx): K8sObject[] {
   catalog("certified-operators", "Certified Operators", "Red Hat", index("certified"), installed)
   catalog("community-operators", "Community Operators", "Red Hat", index("community"), installed)
   catalog("acme-operators", "Acme Operators", "Acme platform team", "registry.acme.io/platform/operator-index:v4.20", 3 * HOUR, false)
+
+  // ---- what the catalog offers
+  for (const p of PACKAGES) {
+    const channel = (name: string) => {
+      const entries = versionsIn(p, name).map((version) => ({ name: csvName(p, version), version }))
+      return { name, currentCSV: entries[0].name, currentCSVDesc: { displayName: p.displayName, description: p.description, version: entries[0].version }, entries }
+    }
+    out.push({
+      apiVersion: `${PACKAGES_GROUP}/v1`,
+      kind: "PackageManifest",
+      metadata: meta(t, p.name, CATALOG_NS, installed, { labels: { catalog: "redhat-operators", "catalog-namespace": CATALOG_NS, provider: "Red Hat" } }),
+      spec: {},
+      status: { packageName: p.name, catalogSource: "redhat-operators", catalogSourceDisplayName: "Red Hat Operators", catalogSourceNamespace: CATALOG_NS, catalogSourcePublisher: "Red Hat", provider: { name: "Red Hat" }, defaultChannel: p.channel, channels: [p.channel, ...(p.more ?? [])].map(channel) },
+    })
+  }
 
   // ---- which namespaces the operators of each watch
   const group = (namespace: string, name: string, everywhere: boolean, ageMs: number) =>

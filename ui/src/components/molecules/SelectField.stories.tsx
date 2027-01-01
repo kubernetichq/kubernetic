@@ -24,6 +24,11 @@ type Story = StoryObj<typeof meta>
 
 export const Default: Story = {}
 
+/** A long list: typing keeps the best match in view at the top, however far it was scrolled; wiped out, the list is in its own order again. */
+export const LongList: Story = {
+  args: { label: "Operator", value: undefined, options: Array.from({ length: 400 }, (_, i) => `${["api", "backup", "cache", "cloud", "data", "edge", "log", "queue"][i % 8]}-${String(i).padStart(3, "0")}-operator`).sort().map((n) => ({ value: n, label: n })) },
+}
+
 const WORKLOADS = ["kube-prometheus-stack-prometheus-node-exporter", "kube-prometheus-stack-kube-state-metrics", "external-secrets-cert-controller", "coredns"]
 
 /** Names longer than the field: the list widens to fit them, and one still cut short says all of it on hover. */
