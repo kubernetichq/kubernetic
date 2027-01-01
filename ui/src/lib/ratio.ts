@@ -19,3 +19,15 @@ export function countAgeOf(text: string, printedAt?: string): { count: number; a
   const ms = [...m[2].matchAll(/(\d+)([smhdy])/g)].reduce((sum, [, n, unit]) => sum + Number(n) * UNIT[unit as keyof typeof UNIT], 0)
   return { count: Number(m[1]), at: from - ms }
 }
+
+/**
+ * What a ready ratio sorts by, as it is drawn rather than as it is written:
+ * the least ready first (`0/2`, `1/3`, `2/3`), then those all ready, by how
+ * many. None for what is no ratio, and for none wanted (`0/0`), which shows
+ * the dash of a value that isn't there and goes last with it.
+ */
+export function ratioRank(value: unknown): number | undefined {
+  const r = ratioOf(value)
+  if (!r || (!r.ready && !r.want)) return undefined
+  return r.ready < r.want ? r.ready / r.want : 1 + r.ready
+}

@@ -34,6 +34,7 @@ import { renderString } from "@/lib/template"
 import { fileName } from "@/lib/download"
 import { kubectlCommand } from "@/lib/tableExport"
 import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
+import { ratioOf, ratioRank } from "@/lib/ratio"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
@@ -363,6 +364,8 @@ export function ResourceTable({
         const v = columnValue(c, o)
         // `16Gi` sorts after `8Gi`, and `512Mi` before both.
         if (c.format === "bytes" || c.format === "cpu") return quantityOf(v)
+        // By how much is ready, as its boxes show; a CRD's status column may print one too (`CellValue`).
+        if (c.format === "ratio" || (c.format === "status" && !c.ref && ratioOf(v))) return ratioRank(v)
         return typeof v === "number" ? v : v == null ? undefined : String(v)
       },
     }
