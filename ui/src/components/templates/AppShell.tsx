@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
+import { ObjectSearch } from "@/components/organisms/ObjectSearch"
 import { PortForwardsMenu } from "@/components/organisms/PortForwardsMenu"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { AboutDialog } from "@/components/organisms/AboutDialog"
@@ -65,11 +66,17 @@ const corner = (center: string) => {
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
  * and actions, the cluster and namespace scope, the port forwards (run
- * locally, while any runs), ⌘K palette, ? shortcuts, About, What's new (once by itself on the first start on a
+ * locally, while any runs), ⌘K palette, ⌘/ object search, ? shortcuts, About, What's new (once by itself on the first start on a
  * newer version), scrolling content, terminal panel.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const [search, setSearch] = useState(false)
+  // One search at a time: ⌘K's, or ⌘/'s, which ⌘K hands what was typed in it.
+  const [search, setSearch] = useState<"go" | "objects" | null>(null)
+  const [objectQuery, setObjectQuery] = useState("")
+  const searchObjects = useCallback((open: boolean, query = "") => {
+    if (open) setObjectQuery(query)
+    setSearch(open ? "objects" : null)
+  }, [])
   const [shortcuts, setShortcuts] = useState(false)
   useKeyShortcut(SHORTCUTS_KEY, () => setShortcuts(true))
   // "updates": opened to check for a newer version at once.
@@ -103,7 +110,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     // Behind the card, and in the sidebar beside it (`AppSidebar`), is the one background. The card is
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="bg-background">
-      <AppSidebar onSearch={() => setSearch(true)} onShortcuts={() => setShortcuts(true)} onAbout={() => setAbout(true)} onWhatsNew={() => showWhatsNew(true)} />
+      <AppSidebar onSearch={() => setSearch("go")} onShortcuts={() => setShortcuts(true)} onAbout={() => setAbout(true)} onWhatsNew={() => showWhatsNew(true)} />
       <SidebarSlideSteps />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -192,7 +199,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TerminalDock />
         </div>
       </div>
-      <CommandPalette open={search} onOpenChange={setSearch} />
+      <CommandPalette open={search === "go"} onOpenChange={(o) => setSearch(o ? "go" : null)} onObjects={(q) => searchObjects(true, q)} />
+      <ObjectSearch open={search === "objects"} onOpenChange={searchObjects} query={objectQuery} onQuery={setObjectQuery} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
       <AboutDialog
         open={!!about}

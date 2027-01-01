@@ -32,6 +32,7 @@ export function shortcutGroups(tabs = drawsWindowBar()): Group[] {
       title: "General",
       shortcuts: [
         { keys: one(modKey("K")), label: "Search" },
+        { keys: one(modKey("/")), label: "Search objects by name" },
         { keys: one(SHORTCUTS_KEY), label: "Keyboard shortcuts" },
         { keys: one("["), label: "Show or hide the sidebar" },
         { keys: one("C"), label: "Pick the cluster" },

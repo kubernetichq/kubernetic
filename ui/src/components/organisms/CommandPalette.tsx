@@ -1,4 +1,4 @@
-import { Compass, Plus } from "lucide-react"
+import { Boxes, Compass, Plus } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
@@ -7,12 +7,13 @@ import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
+import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
 import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
 import { rankAll, type Searchable } from "@/lib/searchMatch"
 import { onWindowKey } from "@/lib/frame"
+import { modHeld, modKey } from "@/lib/platform"
 import { cn } from "@/lib/utils"
 
 /** One result: what it shows, the names it is found by, and where it goes. */
@@ -34,9 +35,10 @@ interface Group {
 /**
  * ⌘K: jump to any page, form, cluster, or resource type across the fleet.
  * Searching, each group shows its best ten matches, the group with the best
- * match first (`rankAll`).
+ * match first (`rankAll`). The last row takes what is typed to the search of
+ * objects, ⌘/ (`onObjects`).
  */
-export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolean; onOpenChange: (o: boolean) => void; onObjects?: (search: string) => void }) {
   const navigate = useNavigate()
   const { pages } = useVisiblePages()
   const { active, layout } = useProfileState()
@@ -141,9 +143,19 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Pages, forms, clusters and resource types" shouldFilter={false} className="sm:max-w-2xl">
-      <CommandInput placeholder="Search pages, clusters, resource types…" value={search} onValueChange={onSearch} />
+      <CommandInput
+        placeholder="Search pages, clusters, resource types…"
+        value={search}
+        onValueChange={onSearch}
+        onKeyDown={(e) => {
+          // ⌘/ from here takes along what is typed, as the last row does.
+          if (!onObjects || e.key !== "/" || !modHeld(e)) return
+          e.preventDefault()
+          onObjects(search)
+        }}
+      />
       <CommandList ref={list}>
-        <CommandEmpty>No results.</CommandEmpty>
+        {!shown.length && <p className="py-6 text-center text-sm">No results.</p>}
         {shown.map((g) => (
           <CommandGroup key={g.heading} heading={g.heading}>
             {g.entries.map((e) => (
@@ -159,6 +171,14 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
             ))}
           </CommandGroup>
         ))}
+        {onObjects && (
+          <CommandGroup>
+            <CommandItem value="search objects" onSelect={() => onObjects(search)}>
+              <Boxes /> <span className="min-w-0 truncate">{search.trim() ? `Search objects for “${search.trim()}”` : "Search objects by name"}</span>
+              <CommandShortcut className="tracking-normal">{modKey("/")}</CommandShortcut>
+            </CommandItem>
+          </CommandGroup>
+        )}
       </CommandList>
     </CommandDialog>
   )

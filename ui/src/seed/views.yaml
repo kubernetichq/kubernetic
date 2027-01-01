@@ -21,6 +21,7 @@ metadata:
 spec:
   target: { group: "", resource: pods }
   icon: box
+  search: { order: 7, link: true }
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -241,6 +242,7 @@ metadata:
 spec:
   target: { group: apps, resource: deployments }
   icon: layers
+  search: { order: 1 }
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
   overview:
@@ -541,6 +543,7 @@ metadata:
 spec:
   target: { group: apps, resource: statefulsets }
   icon: database
+  search: { order: 2 }
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
   overview:
@@ -652,6 +655,7 @@ metadata:
 spec:
   target: { group: apps, resource: daemonsets }
   icon: boxes
+  search: { order: 3 }
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
   overview:
@@ -815,6 +819,7 @@ metadata:
 spec:
   target: { group: "", resource: services }
   icon: network
+  search: { order: 5 }
   topology:
     selects: "{{object.spec.selector}}"
   extraColumns:
@@ -921,6 +926,7 @@ metadata:
 spec:
   target: { group: "", resource: namespaces }
   icon: folder
+  search: { order: 6 }
   topology:
     contains: "{{object.metadata.name}}"
   summary:
@@ -1454,6 +1460,7 @@ metadata:
 spec:
   target: { group: batch, resource: cronjobs }
   icon: clock
+  search: { order: 4 }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Schedule, path: spec.schedule, format: mono }

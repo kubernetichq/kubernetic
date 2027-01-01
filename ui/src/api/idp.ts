@@ -1181,6 +1181,13 @@ export interface ViewSpec {
    */
   labelSelector?: string
   /**
+   * Has ⌘/ find the type's objects by name, `order` its place among the types
+   * found (lower first). Each is listed, by its metadata, in the scope's
+   * cluster and namespace: for types people look up, not for long lists. With
+   * `link` nothing is listed: a row opens the type's list, filtered (Pods).
+   */
+  search?: { order: number; link?: boolean }
+  /**
    * Other objects its page reads, which its objects name: the workload a
    * ScaledObject scales. Each is read and watched as the user, on the page
    * alone (never for a list's rows), and `summary`, `overview` and `tabs`
