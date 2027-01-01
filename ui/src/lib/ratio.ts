@@ -31,20 +31,25 @@ export function toneOf(intent: Intent | undefined, ready: number): Tone {
   return intent === "warning" || ready > 0 ? "warning" : "critical"
 }
 
-/** Too little to outweigh a share, enough to tell equal ones apart. */
-const WORST_FIRST: Record<Tone, number> = { critical: 0, warning: 1e-7, neutral: 2e-7 }
+const WORST_FIRST: Record<Tone, number> = { critical: 0, warning: 1, neutral: 2 }
 
 /**
  * What a ready ratio sorts by, as it is drawn rather than as it is written:
- * the least ready first (`0/2`, `1/3`, `2/3`), of those alike the worst by
- * the object's status (`intent`), then those all ready, by how many. None for
- * what has nothing to be ready, which goes last with the values that aren't
- * there: none wanted (`0/0`), or finished (a completed pod's `0/1`). None for
- * what is no ratio either.
+ * the least ready first (`0/2`, `1/3`, `2/3`), then those all ready, by how
+ * many. Of one share, those of one size stay together (every `0/1`, then
+ * every `0/2`), the worst first by the object's status (`intent`). None for
+ * none wanted (`0/0`), nor for what is no ratio.
  */
 export function ratioRank(value: unknown, intent?: Intent): number | undefined {
   const r = ratioOf(value)
   if (!r || (!r.ready && !r.want)) return undefined
   if (r.ready >= r.want) return 1 + r.ready
-  return intent === "info" ? undefined : r.ready / r.want + WORST_FIRST[toneOf(intent, r.ready)]
+  // Each too little to outweigh the one before it.
+  return r.ready / r.want + r.want * 1e-9 + WORST_FIRST[toneOf(intent, r.ready)] * 1e-10
+}
+
+/** Whether it isn't ready because it finished (a completed pod's `0/1`): nothing is wrong, so it goes under those that should be. */
+export function ratioFinished(value: unknown, intent?: Intent): boolean {
+  const r = ratioOf(value)
+  return !!r && r.ready < r.want && intent === "info"
 }

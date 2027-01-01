@@ -34,7 +34,7 @@ import { renderString } from "@/lib/template"
 import { fileName } from "@/lib/download"
 import { kubectlCommand } from "@/lib/tableExport"
 import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
-import { ratioOf, ratioRank } from "@/lib/ratio"
+import { ratioFinished, ratioOf, ratioRank } from "@/lib/ratio"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
@@ -361,6 +361,7 @@ export function ResourceTable({
         // Bold as beside a figure used, so the column reads alike either way.
         return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={type} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={type} objectHref={objectHref} />
       },
+      sortLast: c.format === "ratio" || c.format === "status" ? (o: ClusterObject) => ratioFinished(columnValue(c, o), intentOf(displayStatus(o), c.intents)) : undefined,
       sortValue: (o: ClusterObject) => {
         const v = columnValue(c, o)
         // `16Gi` sorts after `8Gi`, and `512Mi` before both.
