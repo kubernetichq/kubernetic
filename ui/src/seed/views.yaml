@@ -21,6 +21,7 @@ metadata:
 spec:
   target: { group: "", resource: pods }
   icon: box
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -241,6 +242,7 @@ metadata:
 spec:
   target: { group: apps, resource: deployments }
   icon: layers
+  order: [{ path: $status, firstIntents: [critical] }]
   search: { order: 1 }
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
@@ -542,6 +544,7 @@ metadata:
 spec:
   target: { group: apps, resource: statefulsets }
   icon: database
+  order: [{ path: $status, firstIntents: [critical] }]
   search: { order: 2 }
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
@@ -1020,6 +1023,7 @@ metadata:
 spec:
   target: { group: "", resource: persistentvolumeclaims }
   icon: hard-drive
+  order: [{ path: $status, firstIntents: [critical, warning] }]
   extraColumns:
     - { header: Capacity, description: "The size of the bound volume, else what the claim requests. The bar is how full it is, where the cluster's Prometheus reports it.", template: "{{status.capacity.storage ?? spec.resources.requests.storage}}", format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: metadata.namespace, persistentvolumeclaim: metadata.name } } }
   overview:
@@ -1094,6 +1098,7 @@ metadata:
 spec:
   target: { group: "", resource: persistentvolumes }
   icon: hard-drive
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Capacity, path: spec.capacity.storage, format: bytes, align: right, used: { query: "sum by (namespace, persistentvolumeclaim) (kubelet_volume_stats_used_bytes)", match: { namespace: spec.claimRef.namespace, persistentvolumeclaim: spec.claimRef.name } } }
   summary:
@@ -1180,6 +1185,7 @@ metadata:
 spec:
   target: { group: "", resource: nodes }
   icon: server
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # The pods scheduled on it, which it holds without managing.
     hosts: [{ path: spec.nodeName, op: eq, value: "{{object.metadata.name}}" }]
@@ -1358,6 +1364,7 @@ metadata:
 spec:
   target: { group: portal.kubernetic.com, resource: clusters }
   icon: globe
+  order: [{ path: status.phase, firstIntents: [critical] }]
   columns:
     - { header: Cluster, path: metadata.name, format: link, link: "/explore/{{metadata.name}}" }
     - { header: Display name, path: spec.displayName }
@@ -1600,6 +1607,7 @@ metadata:
 spec:
   target: { group: batch, resource: jobs }
   icon: play
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     pods: "{{object.spec.selector.matchLabels}}"
     # What runs before what has finished, the newest first: a CronJob or a ScaledJob keeps many.

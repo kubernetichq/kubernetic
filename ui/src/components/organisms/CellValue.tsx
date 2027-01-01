@@ -2,7 +2,7 @@ import { Fragment } from "react"
 import { Link } from "react-router"
 import { HUB_CLUSTER, LOCAL_MODE, type Column } from "@/api/idp"
 import { useDiscovery } from "@/api/hooks"
-import type { ClusterObject, K8sObject, TypeRef } from "@/api/types"
+import type { ClusterObject, K8sObject, ObjectRef, TypeRef } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { CronText } from "@/components/atoms/CronText"
@@ -26,6 +26,7 @@ import { cn } from "@/lib/utils"
 import { matchesWhere } from "@/lib/where"
 import { UsedOfCell } from "@/components/molecules/UsedOfCell"
 import { ContainerStates } from "./ContainerStates"
+import { ObjectStatus } from "./ObjectStatus"
 import { useClusterEnvironments } from "./useClusterEnvironments"
 
 /** What runs on a schedule but won't: its next run is none. */
@@ -209,6 +210,9 @@ function NamespaceCell({ name, at }: { name: string; at: ClusterObject }) {
 const QUIET = new Set(["0", "<none>", "<unset>", "<unknown>"])
 const quiet = (text: string) => (QUIET.has(text) ? "text-muted-foreground" : undefined)
 
+/** A row's object, to ask for it whole. */
+const refOfRow = (o: ClusterObject, t: TypeRef): ObjectRef => ({ cluster: o.$cluster, group: t.group, version: t.version, resource: t.resource, namespace: o.metadata?.namespace, name: o.metadata?.name })
+
 /** Ready of wanted, as boxes, what isn't ready coloured by the row's status; a value that is no ratio as it is. */
 function RatioCell({ column, obj, type, text }: { column: Column; obj: ClusterObject | K8sObject; type?: TypeRef; text: string }) {
   const ratio = ratioOf(text)
@@ -221,7 +225,7 @@ function RatioCell({ column, obj, type, text }: { column: Column; obj: ClusterOb
       {...ratio}
       of={column.header.toLowerCase()}
       intent={intentOf(displayStatus(obj), column.intents)}
-      details={containers ? <ContainerStates pod={at} podRef={{ cluster: at.$cluster, group: type.group, version: type.version, resource: type.resource, namespace: at.metadata.namespace, name: at.metadata.name }} /> : undefined}
+      details={containers ? <ContainerStates pod={at} podRef={refOfRow(at, type)} /> : undefined}
     />
   )
 }
@@ -244,7 +248,8 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       // A CRD's "Ready" may print how many are, not whether it is.
       if (!column.ref && ratioOf(value)) return <RatioCell column={column} obj={obj} type={type} text={String(value)} />
       if (column.ref && !empty) return <StatusLink column={column} obj={obj} at={owner ?? (obj as ClusterObject)} value={String(value)} />
-      return <StatusBadge value={empty ? undefined : String(value)} intents={column.intents} />
+      if (empty || column.cases || column.template) return <StatusBadge value={empty ? undefined : String(value)} intents={column.intents} />
+      return <ObjectStatus value={String(value)} intents={column.intents} obj={obj} objRef={type && refOfRow(obj as ClusterObject, type)} path={column.path} />
     case "duration":
       return empty ? <span className="text-muted-foreground">-</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>
     case "cron":

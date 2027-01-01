@@ -93,6 +93,7 @@ metadata:
 spec:
   target: { group: snapshot.storage.k8s.io, resource: volumesnapshots }
   icon: camera
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -142,6 +143,7 @@ metadata:
 spec:
   target: { group: snapshot.storage.k8s.io, resource: volumesnapshotcontents }
   icon: camera
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

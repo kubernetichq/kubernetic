@@ -177,6 +177,7 @@ metadata:
 spec:
   target: { group: cert-manager.io, resource: certificates }
   icon: shield-check
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children:
       - { group: cert-manager.io, resource: certificaterequests, newest: metadata.creationTimestamp }
@@ -236,6 +237,7 @@ metadata:
 spec:
   target: { group: cert-manager.io, resource: certificaterequests }
   icon: file-key
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children:
       - { group: acme.cert-manager.io, resource: orders }
@@ -291,6 +293,7 @@ metadata:
 spec:
   target: { group: cert-manager.io, resource: clusterissuers }
   icon: shield
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -336,6 +339,7 @@ metadata:
 spec:
   target: { group: cert-manager.io, resource: issuers }
   icon: shield
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -379,6 +383,7 @@ metadata:
 spec:
   target: { group: acme.cert-manager.io, resource: orders }
   icon: clipboard-list
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children:
       - { group: acme.cert-manager.io, resource: challenges }
@@ -440,6 +445,7 @@ metadata:
 spec:
   target: { group: acme.cert-manager.io, resource: challenges }
   icon: shield-ellipsis
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

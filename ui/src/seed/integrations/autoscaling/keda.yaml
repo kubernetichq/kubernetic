@@ -204,6 +204,7 @@ metadata:
 spec:
   target: { group: keda.sh, resource: scaledobjects }
   icon: scaling
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   # The workload it scales: its replicas and its pods are there, not here.
   related:
     - { name: target, ref: spec.scaleTargetRef, refType: { group: apps, kind: Deployment } }
@@ -472,6 +473,7 @@ metadata:
 spec:
   target: { group: keda.sh, resource: scaledjobs }
   icon: play
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   extraColumns:
     - { header: Active, description: "Whether a trigger has work for a Job now.", path: "status.conditions[type=Active].status", format: status, intents: { "True": good, "False": neutral, Unknown: neutral } }
     - { header: Paused, description: "Paused by annotation: it starts no Jobs.", path: "status.conditions[type=Paused].status", format: status, intents: { "True": warning, "False": neutral, Unknown: neutral } }
@@ -855,6 +857,7 @@ metadata:
 spec:
   target: { group: eventing.keda.sh, resource: cloudeventsources }
   icon: send
+  order: [{ path: $cells.Active, firstIntents: [critical] }]
   extraColumns:
     - { header: Active, description: "Whether KEDA delivers events to its destination.", path: "status.conditions[type=Active].status", format: status }
     - { header: Destination, description: "Where events are sent.", template: "{{spec.destination.http.uri ?? spec.destination.azureEventGridTopic.endpoint ?? ''}}", format: mono }
@@ -890,6 +893,7 @@ metadata:
 spec:
   target: { group: eventing.keda.sh, resource: clustercloudeventsources }
   icon: send
+  order: [{ path: $cells.Active, firstIntents: [critical] }]
   extraColumns:
     - { header: Active, description: "Whether KEDA delivers events to its destination.", path: "status.conditions[type=Active].status", format: status }
     - { header: Destination, description: "Where events are sent.", template: "{{spec.destination.http.uri ?? spec.destination.azureEventGridTopic.endpoint ?? ''}}", format: mono }

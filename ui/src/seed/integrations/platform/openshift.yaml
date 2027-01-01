@@ -127,6 +127,7 @@ metadata:
 spec:
   target: { group: config.openshift.io, resource: clusterversions }
   icon: refresh-cw
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # Its operator makes one for each operator of the release.
     children: [{ group: config.openshift.io, resource: clusteroperators }]
@@ -192,6 +193,7 @@ metadata:
 spec:
   target: { group: config.openshift.io, resource: clusteroperators }
   icon: server-cog
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Status, description: "The worst it says of itself: Unavailable, Degraded, Progressing, else Available.", path: $status, format: status }
     - header: Message
@@ -238,6 +240,7 @@ metadata:
 spec:
   target: { group: route.openshift.io, resource: routes }
   icon: route
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     sendsTo:
       # The whole spec is its one rule: a Service, and those it shares its traffic with.
@@ -321,6 +324,7 @@ metadata:
 spec:
   target: { group: machine.openshift.io, resource: machinesets }
   icon: layers
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children: [{ group: machine.openshift.io, resource: machines }]
   extraColumns:
@@ -373,6 +377,7 @@ metadata:
 spec:
   target: { group: machine.openshift.io, resource: machines }
   icon: server
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # Its one node, which it names, and which names it by an annotation: the node starts at the set.
     passthrough: true
@@ -400,6 +405,7 @@ metadata:
 spec:
   target: { group: machineconfiguration.openshift.io, resource: machineconfigpools }
   icon: boxes
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Status, description: "Updated once every node has its configuration. Paused, its nodes stay on the one they have.", path: $status, format: status }
     - { header: UpdatedMachineCount, description: "How many of its nodes have the configuration they are to have.", path: status.updatedMachineCount, format: number, align: right }

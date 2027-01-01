@@ -150,6 +150,7 @@ metadata:
 spec:
   target: { group: karpenter.sh, resource: nodepools }
   icon: boxes
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   topology:
     children: [{ group: karpenter.sh, resource: nodeclaims }]
   extraColumns:
@@ -301,6 +302,7 @@ metadata:
 spec:
   target: { group: karpenter.sh, resource: nodeclaims }
   icon: server
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   topology:
     # Its one node, which starts at the pool.
     passthrough: true
@@ -353,6 +355,7 @@ metadata:
 spec:
   target: { group: karpenter.k8s.aws, resource: ec2nodeclasses }
   icon: settings
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   topology:
     # The pools that make their nodes from it, which it doesn't manage.
     children: [{ group: karpenter.sh, resource: nodepools, by: spec.template.spec.nodeClassRef.name, holds: true }]

@@ -269,6 +269,8 @@ export interface OrderBy {
   /** These values lead, in this order; the rest are alike. */
   first?: string[]
   descending?: boolean
+  /** Statuses that read so lead, in this order, whatever their word: `[critical]` puts what fails first, those of one word together. In place of `first`. */
+  firstIntents?: Intent[]
 }
 
 export interface Where {
@@ -1184,6 +1186,12 @@ export interface ViewSpec {
    * listed, by namespace and name. The viewer sorts by another from its header.
    */
   sort?: { column: string; descending?: boolean }
+  /**
+   * The order the type's tables start in, as a table's own `order` says, which
+   * takes its place: failing pods first, the rest as listed. No column is
+   * marked as sorted; one the viewer sorts by, or `sort`, comes before it.
+   */
+  order?: OrderBy[]
   /**
    * What the type's list screen lists, a label selector the API server reads:
    * `!olm.copiedFrom` leaves out the copies OLM makes of a

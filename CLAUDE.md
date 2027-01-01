@@ -900,12 +900,23 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   Restarts a `countAge`, a boolean a mark. A cell that says how long ago
   (`14 (2m ago)`) is as of when it was printed, which the backend says on
   those rows alone (`$printedAt`): count on from it, never read it as now.
+  A status badge that isn't well says why on hover (`ObjectStatus`), in a
+  table and on the object's page: `lib/statusReason.ts` finds it by the shape
+  objects share (conditions, containers, a `message` beside the value), never
+  by type, else from the last warning event. The object and the events are
+  asked for only while the tooltip is open.
   A view's `labelSelector` narrows its type's list screen, on the API server,
   and what a Namespace's Topology lists of it: an operator's version without
   the copies OLM makes in every namespace (`!olm.copiedFrom`). A Page's query
   says its own.
   A view's `sort` is the column its tables are sorted by at first (backups,
   the newest first), until the viewer sorts by another.
+  Its `order` is what they start in with no column marked as sorted, as a
+  table's own `order` is (those whose status is critical first, by `firstIntents`, the rest as
+  listed). A new View of a type that can fail says so, by a status its list
+  already reads (`$status` where a column shows it or its cells say it, else
+  the printed cell, `$cells.Ready`): another makes the list come whole. What
+  is a history (runs, backups) is the newest first instead, by `sort`.
   The menu's "Add a column" lists the keys of the rows' labels and
   annotations: ticking one adds a column of its values (`kubectl get -L`),
   before Age, remembered with the rest as `$labels/<key>`

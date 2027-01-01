@@ -49,6 +49,7 @@ metadata:
 spec:
   target: { group: grafana.integreatly.org, resource: grafanadashboards }
   icon: chart-line
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -85,6 +86,7 @@ metadata:
 spec:
   target: { group: grafana.integreatly.org, resource: grafanadatasources }
   icon: database
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: spec.datasource.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -109,6 +111,7 @@ metadata:
 spec:
   target: { group: grafana.integreatly.org, resource: grafanaalertrulegroups }
   icon: bell-ring
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

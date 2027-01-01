@@ -348,6 +348,7 @@ metadata:
 spec:
   target: { group: velero.io, resource: schedules }
   icon: clock
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # Its backups say so by a label: they only have it as owner where it sets useOwnerReferencesInBackup.
     children:
@@ -618,6 +619,7 @@ metadata:
 spec:
   target: { group: velero.io, resource: backupstoragelocations }
   icon: cylinder
+  order: [{ path: $cells.Phase, firstIntents: [critical] }]
   topology:
     children:
       - { group: velero.io, resource: backuprepositories, by: 'metadata.labels["velero.io/storage-location"]' }
@@ -919,6 +921,7 @@ metadata:
 spec:
   target: { group: velero.io, resource: backuprepositories }
   icon: package
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # The Jobs that maintain it, of which Velero keeps the last three.
     children:

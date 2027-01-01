@@ -195,6 +195,7 @@ metadata:
 spec:
   target: { group: longhorn.io, resource: volumes }
   icon: hard-drive
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # Its replicas and its engine have it as owner; its backups belong to the target that keeps them.
     children:
@@ -363,6 +364,7 @@ metadata:
 spec:
   target: { group: longhorn.io, resource: replicas }
   icon: database
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
     - { header: Data Engine, path: spec.dataEngine, priority: 1 }
@@ -392,6 +394,7 @@ metadata:
 spec:
   target: { group: longhorn.io, resource: engines }
   icon: cpu
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Namespace, path: metadata.namespace, format: namespace, priority: 1 }
     - { header: Data Engine, path: spec.dataEngine, priority: 1 }
@@ -427,6 +430,7 @@ metadata:
 spec:
   target: { group: longhorn.io, resource: nodes }
   icon: server
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # The replicas on its disks: each belongs to its volume.
     children:
@@ -663,6 +667,7 @@ metadata:
 spec:
   target: { group: longhorn.io, resource: backuptargets }
   icon: cylinder
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children:
       - { group: longhorn.io, resource: backupvolumes }

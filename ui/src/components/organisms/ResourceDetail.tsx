@@ -11,7 +11,6 @@ import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
 import { ClusterBadge } from "@/components/atoms/ClusterBadge"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
-import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { CopyButton } from "@/components/atoms/CopyButton"
 import { ConditionsTable } from "@/components/molecules/ConditionsTable"
 import { CARD_TITLED, CardEdgeContext } from "@/components/molecules/cardEdge"
@@ -35,6 +34,7 @@ import { cn } from "@/lib/utils"
 import { CellValue, columnText } from "./CellValue"
 import { ClusterResources } from "./ClusterResources"
 import { EventsPanel } from "./EventsPanel"
+import { ObjectStatus } from "./ObjectStatus"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
 import { PodUsage } from "./PodUsage"
@@ -255,7 +255,7 @@ function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: Vie
           truncate
           items={[
             ...summary.filter((c) => !c.hideWhenEmpty || columnText(c, obj)).map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
-            ...(summary.length || !displayStatus(obj) ? [] : [{ label: "Status", value: <StatusBadge value={displayStatus(obj)} /> }]),
+            ...(summary.length || !displayStatus(obj) ? [] : [{ label: "Status", value: <ObjectStatus value={displayStatus(obj)!} obj={obj} objRef={objRef} /> }]),
             {
               label: "Cluster",
               value: (
@@ -575,7 +575,7 @@ export function ResourceDetail({
           {/* As tall with nothing in it, so what is under it stays put as usage comes and from one object to the next. */}
           <div className="mt-1 flex min-h-5 flex-wrap items-center gap-2 text-xs text-muted-foreground">
             {/* A type with no status (a ConfigMap) shows none, not a dash. */}
-            {displayStatus(obj) && <StatusBadge value={displayStatus(obj)} />}
+            {displayStatus(obj) && <ObjectStatus value={displayStatus(obj)!} obj={obj} objRef={objRef} />}
             <BuiltInBadge obj={obj} />
             {hasLogs && <PodUsage sets={podsOf.groups} pod={obj.kind === "Pod"} />}
             {namespacePods.length > 0 && <PodUsage sets={namespacePods} />}

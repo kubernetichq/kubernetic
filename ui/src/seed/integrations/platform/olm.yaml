@@ -125,6 +125,7 @@ metadata:
 spec:
   target: { group: operators.coreos.com, resource: subscriptions }
   icon: bell
+  order: [{ path: $status, firstIntents: [critical] }]
   related:
     - { name: operator, named: "{{status.installedCSV}}", refType: { group: operators.coreos.com, kind: ClusterServiceVersion } }
   topology:
@@ -219,6 +220,7 @@ metadata:
 spec:
   target: { group: operators.coreos.com, resource: clusterserviceversions }
   icon: puzzle
+  order: [{ path: $status, firstIntents: [critical] }]
   labelSelector: "!olm.copiedFrom"
   # Only what its table prints: whole, each is some 100 KB. Why it failed is on its page.
   extraColumns:
@@ -366,6 +368,7 @@ metadata:
 spec:
   target: { group: operators.coreos.com, resource: catalogsources }
   icon: package
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     pods: "olm.catalogSource={{object.metadata.name}}"
   extraColumns:

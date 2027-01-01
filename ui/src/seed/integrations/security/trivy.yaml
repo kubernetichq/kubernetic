@@ -734,6 +734,7 @@ metadata:
 spec:
   target: { group: aquasecurity.github.io, resource: clustercompliancereports }
   icon: clipboard-list
+  order: [{ path: $status, firstIntents: [critical] }]
   # Its printed cells alone, as the reports' lists: with `reportType: all` it holds every failure.
   extraColumns:
     - { header: Status, description: "Whether the cluster passes every check of it. Pending until its first run.", path: $status, format: status }

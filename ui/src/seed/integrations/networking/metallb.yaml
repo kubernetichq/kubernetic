@@ -195,6 +195,7 @@ metadata:
 spec:
   target: { group: metallb.io, resource: ipaddresspools }
   icon: network
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Status, description: "Full once it has no address left to give, so the next Service that asks waits.", path: $status, format: status }
     - { header: In use, description: "IPv4 addresses given to Services, over the share of the pool they are.", path: status.assignedIPv4, of: [status.assignedIPv4, status.availableIPv4], format: number }
@@ -369,6 +370,8 @@ metadata:
 spec:
   target: { group: frrk8s.metallb.io, resource: bgpsessionstates }
   icon: waypoints
+  # Active is BGP's word for a session that is not up.
+  order: [{ path: status.bgpStatus, first: [Idle, Connect, Active, OpenSent, OpenConfirm] }]
   extraColumns:
     - { header: Node, path: status.node, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
     - { header: Peer, description: "The router's address.", path: status.peer, format: mono }

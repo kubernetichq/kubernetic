@@ -411,6 +411,7 @@ metadata:
 spec:
   target: { group: operator.tigera.io, resource: tigerastatuses }
   icon: activity
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
