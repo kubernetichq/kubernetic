@@ -94,7 +94,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
-        - { header: Restarts, path: $cells.Restarts, align: right }
+        - { header: Restarts, path: $cells.Restarts, format: countAge }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: namespaces
       type: table
@@ -408,7 +408,7 @@ spec:
       columns:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
-        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
         - { header: Status, path: $status, format: status }
         - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
         - { header: CPU, path: $usage.cpu }
@@ -432,7 +432,7 @@ spec:
         - { header: Pod, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Restarts, path: $cells.Restarts, align: right }
+        - { header: Restarts, path: $cells.Restarts, format: countAge }
         - { header: CPU, path: $usage.cpu }
         - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }

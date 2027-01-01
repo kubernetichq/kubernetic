@@ -43,7 +43,7 @@ export function UsageCell({
       <Tooltip>
         <TooltipTrigger asChild>
           <span tabIndex={0} className="text-muted-foreground">
-            —
+            -
           </span>
         </TooltipTrigger>
         <TooltipContent>{why}</TooltipContent>

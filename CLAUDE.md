@@ -875,7 +875,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   NodePool's CPU `of: spec.limits.cpu`), or with several paths that add up to it
   (an address pool's assigned and available, `format: number`): the value over a
   meter, from the object alone. `used` is for what only Prometheus knows. A summary field only some of
-  a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "—" on all
+  a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "-" on all
   the others. A `ref` names its type by `apiVersion`, or by its group alone, as `group` (a
   `nodeClassRef`) or `apiGroup` (Cluster API's `infrastructureRef`).
 - A `table` widget names a type, not its columns: leaving out `columns` takes
@@ -894,6 +894,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`{{start}}/{{end}}`), `cron` (in words on hover) and `nextRun` (none while
   the object is paused or not valid); a form's cron field says
   `format: cron`, never a pattern of its own.
+  Printed cells get a format by their column's name or type (`tableColumn` in
+  `lib/columns.ts`), never by the object's type: `x/y` is a `ratio` (boxes,
+  coloured by the row's `$status`, alike for every type, the figure on hover),
+  Restarts a `countAge`, a boolean a mark. A cell that says how long ago
+  (`14 (2m ago)`) is as of when it was printed, which the backend says on
+  those rows alone (`$printedAt`): count on from it, never read it as now.
   A view's `labelSelector` narrows its type's list screen, on the API server,
   and what a Namespace's Topology lists of it: an operator's version without
   the copies OLM makes in every namespace (`!olm.copiedFrom`). A Page's query

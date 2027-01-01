@@ -346,7 +346,7 @@ function Plot({
             return (
               <span key={s.key} className={cn("flex items-center gap-2", dimmed(s.key) && "opacity-50")}>
                 <span className="h-0.5 w-3 shrink-0 rounded-full" style={{ background: dimmed(s.key) ? "var(--muted-foreground)" : colorOf(i, s) }} />
-                <span className="font-semibold tabular-nums">{v === undefined ? "—" : formatValue(v, unit)}</span>
+                <span className="font-semibold tabular-nums">{v === undefined ? "-" : formatValue(v, unit)}</span>
                 <span className="truncate text-muted-foreground">{s.label}</span>
               </span>
             )
@@ -469,7 +469,7 @@ function ValuesTable({ series, unit, height }: { series: TimeseriesSeries[]; uni
                 const v = m.get(t)
                 return (
                   <TableCell key={series[i].key} className="text-right text-xs tabular-nums">
-                    {v === undefined ? "—" : formatValue(v, unit)}
+                    {v === undefined ? "-" : formatValue(v, unit)}
                   </TableCell>
                 )
               })}

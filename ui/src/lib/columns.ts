@@ -21,6 +21,7 @@ function printerColumn(c: PrinterColumn): Column {
   // An optional "Status" is a condition's message, not a state.
   // A count of what is ready is a number, not a status.
   const statusy = !c.priority && c.type !== "integer" && c.type !== "number" && /status|ready|phase|health|sync/i.test(c.name)
+  if (c.type === "boolean" && !statusy) return { header: c.name, path, format: "boolean", ...priority }
   return { header: c.name, path, format: statusy ? "status" : c.type === "integer" || c.type === "number" ? "number" : "text", ...priority }
 }
 
@@ -31,6 +32,11 @@ function tableColumn(c: TableColumn): Column {
   if (c.priority) col.priority = c.priority
   if (/^(status|phase)$/i.test(c.name)) col.format = "status"
   else if (c.type === "integer" || c.type === "number") col.align = "right"
+  else if (c.type === "boolean") col.format = "boolean"
+  else if (/^ready$/i.test(c.name)) col.format = "ratio"
+  // What a running Job hasn't completed yet is no trouble.
+  else if (/^completions$/i.test(c.name)) Object.assign(col, { format: "ratio", intents: { Running: "neutral" } })
+  else if (/^restarts$/i.test(c.name)) col.format = "countAge"
   return col
 }
 

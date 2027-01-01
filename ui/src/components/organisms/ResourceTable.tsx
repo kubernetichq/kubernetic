@@ -24,7 +24,7 @@ import { useGroupPref } from "@/lib/groupPrefs"
 import { typeColumns } from "@/lib/columns"
 import { singleNamespace, splitNamespaces } from "@/lib/names"
 import { hasMetrics } from "@/lib/metricsSource"
-import { isPartial } from "@/lib/k8s"
+import { displayStatus, isPartial } from "@/lib/k8s"
 import { getPath } from "@/lib/path"
 import { quantityOf } from "@/lib/quantity"
 import { typeName } from "@/lib/requires"
@@ -34,6 +34,8 @@ import { renderString } from "@/lib/template"
 import { fileName } from "@/lib/download"
 import { kubectlCommand } from "@/lib/tableExport"
 import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
+import { ratioFinished, ratioOf, ratioRank } from "@/lib/ratio"
+import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
@@ -359,10 +361,13 @@ export function ResourceTable({
         // Bold as beside a figure used, so the column reads alike either way.
         return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={type} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={type} objectHref={objectHref} />
       },
+      sortLast: c.format === "ratio" || c.format === "status" ? (o: ClusterObject) => ratioFinished(columnValue(c, o), intentOf(displayStatus(o), c.intents)) : undefined,
       sortValue: (o: ClusterObject) => {
         const v = columnValue(c, o)
         // `16Gi` sorts after `8Gi`, and `512Mi` before both.
         if (c.format === "bytes" || c.format === "cpu") return quantityOf(v)
+        // By how much is ready, as its boxes show; a CRD's status column may print one too (`CellValue`).
+        if (c.format === "ratio" || (c.format === "status" && !c.ref && ratioOf(v))) return ratioRank(v, intentOf(displayStatus(o), c.intents))
         return typeof v === "number" ? v : v == null ? undefined : String(v)
       },
     }

@@ -13,7 +13,7 @@ export function LabelChip({ k, v, className }: { k: string; v?: string; classNam
 /** Kubernetes labels as key/value chips; overflow collapses into a "+N" chip. */
 export function LabelChips({ labels, max = 3 }: { labels: Record<string, string> | undefined; max?: number }) {
   const entries = Object.entries(labels ?? {})
-  if (!entries.length) return <span className="text-muted-foreground">—</span>
+  if (!entries.length) return <span className="text-muted-foreground">-</span>
   const shown = entries.slice(0, max)
   const rest = entries.slice(max)
   return (

@@ -81,8 +81,8 @@ export function UsageSummary({
             {rows.map((r) => (
               <TableRow key={r.key}>
                 <TableCell className="font-mono text-xs">{r.name}</TableCell>
-                <TableCell className="text-right">{r.cpu === undefined ? <span className="text-muted-foreground">—</span> : <Quantity value={exact(r.cpu, "cpu")} unit="cpu" />}</TableCell>
-                <TableCell className="text-right">{r.memory === undefined ? <span className="text-muted-foreground">—</span> : <Quantity value={exact(r.memory, "bytes")} unit="bytes" />}</TableCell>
+                <TableCell className="text-right">{r.cpu === undefined ? <span className="text-muted-foreground">-</span> : <Quantity value={exact(r.cpu, "cpu")} unit="cpu" />}</TableCell>
+                <TableCell className="text-right">{r.memory === undefined ? <span className="text-muted-foreground">-</span> : <Quantity value={exact(r.memory, "bytes")} unit="bytes" />}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -99,7 +99,7 @@ const TONE: MeterThreshold[] = [
   { atLeast: 95, intent: "critical" },
 ]
 
-const pctOf = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : "—")
+const pctOf = (v: number, of: number) => (of > 0 ? `${Math.round((v / of) * 100)}%` : "-")
 
 /** The figure against its limit when there is one, else against its request, over its past. */
 function Tile({ label, icon, unit, figure }: { label: string; icon: string; unit: QuantityUnit; figure: UsageFigure }) {

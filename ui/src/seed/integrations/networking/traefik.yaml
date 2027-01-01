@@ -142,7 +142,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Entry points, description: "The Traefik entry points it listens on; every one when none is named.", path: spec.entryPoints }
-    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
+    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '-'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
     - { header: Middlewares, description: "The middlewares of every route, in order.", path: "spec.routes[*].middlewares[*].name", format: link, ref: "spec.routes[*].middlewares[*]", refType: { group: traefik.io, kind: Middleware }, priority: 1 }
     - { header: TLS, description: "The Secret holding its certificate, or the resolver that obtains one.", template: "{{spec.tls.secretName ?? spec.tls.certResolver ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -195,7 +195,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
-    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
+    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '-'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
     - { header: Passthrough, description: "Whether TLS goes through to the service undecrypted.", path: spec.tls.passthrough }
     - { header: Certificate, description: "The Secret holding its certificate, where Traefik ends TLS.", path: spec.tls.secretName, format: mono, priority: 1 }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -244,7 +244,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }
-    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '—'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
+    - { header: Service, description: "The first service and port it sends to.", template: "{{spec.routes[0].services[0].name ?? '-'}}:{{spec.routes[0].services[0].port ?? ''}}", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Entry points, description: "The Traefik entry points it listens on.", path: spec.entryPoints }

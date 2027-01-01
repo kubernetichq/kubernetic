@@ -20,6 +20,8 @@ export interface DataColumn<T> {
   align?: "left" | "right"
   /** Enables sorting on this column. */
   sortValue?: (row: T) => string | number | undefined
+  /** Rows that go under the others whichever way it is sorted, in order among themselves; over those with no value. */
+  sortLast?: (row: T) => boolean
   /** Takes the width the others leave, which is the first column's otherwise: for long text, cut only where that ends (`TruncatedText`, `max-w-full`). */
   grow?: boolean
   className?: string
@@ -181,6 +183,8 @@ export function DataTable<T>({
         if (x === y) return 0
         if (x === undefined) return 1
         if (y === undefined) return -1
+        const last = Number(col.sortLast?.(a) ?? false) - Number(col.sortLast?.(b) ?? false)
+        if (last) return last
         return (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true })) * sortDir!
       })
     }

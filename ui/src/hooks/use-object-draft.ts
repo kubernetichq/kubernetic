@@ -16,9 +16,11 @@ interface Draft {
 
 /** The object as the cluster has it, and as it is saved: no client-side fields. */
 function withoutClientFields(obj: K8sObject): K8sObject {
-  const { $cluster: _c, $builtIn: _b, ...rest } = obj as ClusterObject
+  const { $cluster: _c, $builtIn: _b, $cells: _l, $printedAt: _p, ...rest } = obj as ClusterObject
   void _c
   void _b
+  void _l
+  void _p
   return rest as K8sObject
 }
 

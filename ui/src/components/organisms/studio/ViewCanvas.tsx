@@ -591,7 +591,7 @@ function SummaryDesign({ spec, onChange, sample, typeRef, selection, onSelect }:
                   <span className="truncate">{c.header || "Untitled"}</span>
                   <RemoveButton label={`Remove field ${c.header}`} onClick={() => (set(fields.filter((_, j) => j !== i)), onSelect({ kind: "overview" }))} className="ml-auto" />
                 </div>
-                <div className="pointer-events-none min-w-0 truncate pl-4 text-sm">{typeRef ? <CellValue column={c} obj={sample} type={typeRef} /> : "—"}</div>
+                <div className="pointer-events-none min-w-0 truncate pl-4 text-sm">{typeRef ? <CellValue column={c} obj={sample} type={typeRef} /> : "-"}</div>
               </div>
             </Item>
           ))}

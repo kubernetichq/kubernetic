@@ -76,6 +76,9 @@ const FORMATS: { value: ColumnFormat; label: string }[] = [
   { value: "duration", label: "Duration (from/to)" },
   { value: "cron", label: "Cron expression" },
   { value: "nextRun", label: "Next run of a cron expression" },
+  { value: "ratio", label: "Ready of wanted (2/3)" },
+  { value: "countAge", label: "Count and when (14 (2m ago))" },
+  { value: "boolean", label: "Yes or no" },
 ]
 
 /**
@@ -133,7 +136,7 @@ export function ColumnInspector({ column: c, onChange, onRemove, list, first }: 
           {(c.path ?? "").startsWith("$usage") && <TextField label="Pods it sums" value={c.pods} onChange={(pods) => set({ pods: pods || undefined })} mono placeholder="cnpg.io/cluster={{metadata.name}}" hint="A label selector for the pods an operator runs for the row, where it has no pod selector of its own." />}
         </Section>
       )}
-      {c.format === "status" && (
+      {(c.format === "status" || c.format === "ratio") && (
         <Section title="Status">
           <YamlField label="Intents" value={c.intents} onChange={(intents) => set({ intents: intents as Column["intents"] })} rows={3} hint="Values and how they read: good, warning, critical, info, neutral." />
         </Section>

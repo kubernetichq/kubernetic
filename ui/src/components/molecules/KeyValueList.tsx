@@ -40,9 +40,9 @@ export function KeyValueList({
         <div key={it.label} className={cn("grid min-w-0 items-start gap-3", dense ? "grid-cols-[minmax(6rem,40%)_minmax(0,1fr)]" : "grid-cols-[minmax(7rem,35%)_minmax(0,1fr)]")}>
           <dt className="truncate pt-px text-muted-foreground">{it.label}</dt>
           {truncate ? (
-            <TruncatedValue>{it.value ?? <span className="text-muted-foreground">—</span>}</TruncatedValue>
+            <TruncatedValue>{it.value ?? <span className="text-muted-foreground">-</span>}</TruncatedValue>
           ) : (
-            <dd className="min-w-0 break-words">{it.value ?? <span className="text-muted-foreground">—</span>}</dd>
+            <dd className="min-w-0 break-words">{it.value ?? <span className="text-muted-foreground">-</span>}</dd>
           )}
         </div>
       ))}

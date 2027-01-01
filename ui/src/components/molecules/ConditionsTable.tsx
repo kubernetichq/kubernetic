@@ -50,8 +50,8 @@ export function ConditionsTable({ conditions }: { conditions: Condition[] | unde
       columns={[
         { id: "type", header: "Type", sortValue: (c) => c.type, cell: (c) => <span className="font-medium">{c.type}</span> },
         { id: "status", header: "Status", sortValue: (c) => c.status, cell: (c) => <StatusBadge value={c.status} intents={intentsOf(c, conditions ?? [])} /> },
-        { id: "reason", header: "Reason", sortValue: (c) => c.reason, cell: (c) => c.reason ?? "—" },
-        { id: "message", header: "Message", grow: true, sortValue: (c) => c.message, cell: (c) => <TruncatedText beneath text={c.message ?? "—"} className="max-w-full text-muted-foreground" /> },
+        { id: "reason", header: "Reason", sortValue: (c) => c.reason, cell: (c) => c.reason ?? "-" },
+        { id: "message", header: "Message", grow: true, sortValue: (c) => c.message, cell: (c) => <TruncatedText beneath text={c.message ?? "-"} className="max-w-full text-muted-foreground" /> },
         { id: "since", header: "Since", sortValue: (c) => c.lastTransitionTime, cell: (c) => <Age timestamp={c.lastTransitionTime} /> },
       ]}
     />

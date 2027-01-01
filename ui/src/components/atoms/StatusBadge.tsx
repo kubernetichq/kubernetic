@@ -39,7 +39,7 @@ export function StatusBadge({
   intents?: Record<string, Intent>
   className?: string
 }) {
-  if (value === undefined || value === null || value === "") return <span className="text-muted-foreground">—</span>
+  if (value === undefined || value === null || value === "") return <span className="text-muted-foreground">-</span>
   const i = intent ?? intentOf(value, intents)
   return (
     <span

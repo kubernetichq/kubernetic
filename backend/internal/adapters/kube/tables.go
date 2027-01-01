@@ -3,6 +3,8 @@ package kube
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
+	"time"
 
 	corev1 "k8s.io/api/core/v1"
 	"k8s.io/apimachinery/pkg/api/meta"
@@ -72,6 +74,7 @@ func tableOf(obj map[string]any, metadataOnly bool) (t table, ok bool) {
 // leave them out.
 func (t table) objects(cols []domain.TableColumn, each func(*unstructured.Unstructured) domain.Object) []domain.Object {
 	out := make([]domain.Object, 0, len(t.Rows))
+	now := time.Now().UTC().Format(time.RFC3339)
 	for _, r := range t.Rows {
 		o := each(&unstructured.Unstructured{Object: r.Object})
 		if len(cols) > 0 {
@@ -79,6 +82,9 @@ func (t table) objects(cols []domain.TableColumn, each func(*unstructured.Unstru
 			for i, c := range cols {
 				if i < len(r.Cells) {
 					cells[c.Name] = r.Cells[i]
+					if s, _ := r.Cells[i].(string); strings.HasSuffix(s, " ago)") {
+						o[domain.PrintedAtField] = now
+					}
 				}
 			}
 			o[domain.CellsField] = cells

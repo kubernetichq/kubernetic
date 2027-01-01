@@ -9,7 +9,7 @@ import { CopyButton } from "./CopyButton"
  */
 export function Age({ timestamp }: { timestamp: string | undefined }) {
   const text = useAgeText(timestamp ? new Date(timestamp).getTime() : undefined)
-  if (!timestamp || text === undefined) return <span className="text-muted-foreground">—</span>
+  if (!timestamp || text === undefined) return <span className="text-muted-foreground">-</span>
   return (
     <Tooltip hoverable>
       <TooltipTrigger asChild>
