@@ -4,6 +4,7 @@ metadata:
   name: istio
 spec:
   title: Istio
+  category: Networking
   description: How the mesh routes requests, from its gateways and virtual services to the subsets destination rules make, and how it secures them with mTLS, authorization and JWTs.
   icon: sailboat
   requires:

@@ -4,6 +4,7 @@ metadata:
   name: openshift
 spec:
   title: OpenShift
+  category: Platform
   description: "The version of each OpenShift cluster and how far an update has got: the operators that carry it out, the nodes that restart on it, and the machines they are."
   icon: refresh-cw
   requires:

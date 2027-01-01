@@ -36,6 +36,9 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   namespaces first. A Page's Cards widget can do the same: `search`, `groupBy`
   and `order`, in the Studio too. Hovering a card whose text is cut short shows
   all of it.
+- **Pages have a category** (`spec.category`, in the Studio too), such as Networking or
+  Security: `⌘K` shows it beside each page, in place of its section in your
+  sidebar, and finds pages by it.
 - The user menu links to the documentation.
 
 ### Changed

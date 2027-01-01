@@ -853,6 +853,11 @@ export type Widget =
 
 export interface PageSpec {
   title: string
+  /**
+   * What it is about ("Networking"): shown beside it in search, which finds it
+   * by that too. Never where it sits in the sidebar, which is its Profile's to say.
+   */
+  category?: string
   /** Other words search finds it by: what the tool it is named after is for ("postgres" for CloudNativePG). */
   keywords?: string[]
   description?: string

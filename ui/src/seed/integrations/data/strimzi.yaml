@@ -4,6 +4,7 @@ metadata:
   name: strimzi
 spec:
   title: Kafka
+  category: Messaging
   description: Every Kafka cluster Strimzi runs, with its topics and users, and the Connect clusters moving data in and out of them.
   icon: waypoints
   requires:

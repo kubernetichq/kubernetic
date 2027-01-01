@@ -4,6 +4,7 @@ metadata:
   name: trivy
 spec:
   title: Trivy
+  category: Security
   description: What Trivy Operator finds in what the fleet runs, the vulnerabilities and secrets in its images, how its workloads are set up, and how each cluster meets its benchmarks.
   icon: shield-alert
   requires:

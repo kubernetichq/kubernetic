@@ -4,6 +4,7 @@ metadata:
   name: cluster-api
 spec:
   title: Cluster API
+  category: Platform
   description: The clusters a management cluster runs, their machines and those that aren't healthy, and what keeps each from being as asked.
   icon: globe
   requires:

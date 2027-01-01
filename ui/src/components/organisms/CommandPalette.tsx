@@ -4,13 +4,11 @@ import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters, useAvailableForms, useVisiblePages } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
-import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
 import { Kbd } from "@/components/atoms/Kbd"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, DIALOG_LIST } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
-import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
 import { rankAll, type Searchable } from "@/lib/searchMatch"
 import { onWindowKey } from "@/lib/frame"
@@ -42,9 +40,6 @@ interface Group {
 export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolean; onOpenChange: (o: boolean) => void; onObjects?: (search: string) => void }) {
   const navigate = useNavigate()
   const { pages } = useVisiblePages()
-  const { active, layout } = useProfileState()
-  // Each page's section in the sidebar the user sees; pages it leaves out show none.
-  const sectionOf = useMemo(() => new Map(navSections(active, pages, layout).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages, layout])
   const { forms, isPending: formsPending } = useAvailableForms()
   const { clusters } = useClusters()
   // Types open in the scope's cluster, listed from it when it is one.
@@ -60,7 +55,8 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
             label: p.spec.title,
             names: [p.metadata.name, ...(p.spec.keywords ?? [])],
             icon: <DynamicIcon name={p.spec.icon} />,
-            detail: sectionOf.get(p.metadata.name),
+            category: p.spec.category,
+            detail: p.spec.category,
             to: paths.page(p.metadata.name),
           }),
         ),
@@ -103,7 +99,7 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
         ),
       },
     ],
-    [pages, forms, formsPending, clusters, discovery.data, sectionOf, scope.cluster],
+    [pages, forms, formsPending, clusters, discovery.data, scope.cluster],
   )
 
   // The palette matches, not cmdk: it ranks items within a group but never moves

@@ -4,6 +4,7 @@ metadata:
   name: crossplane
 spec:
   title: Crossplane
+  category: Platform
   description: The platform APIs Crossplane serves, what each composite resource composed and why anything is failing, and the compositions, functions and providers behind them.
   icon: blocks
   requires:

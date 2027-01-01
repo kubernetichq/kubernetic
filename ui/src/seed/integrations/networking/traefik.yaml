@@ -4,6 +4,7 @@ metadata:
   name: traefik
 spec:
   title: Traefik
+  category: Networking
   description: How traffic gets in through Traefik, from the routes on each entry point to the middlewares and services they send it through, and the TLS and transport settings beneath.
   icon: route
   requires:

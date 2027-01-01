@@ -4,6 +4,7 @@ metadata:
   name: argo-workflows
 spec:
   title: Argo Workflows
+  category: Delivery
   description: The workflows running now, those that failed last, and what is on a schedule.
   icon: workflow
   requires:

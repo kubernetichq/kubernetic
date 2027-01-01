@@ -4,6 +4,7 @@ metadata:
   name: opentelemetry
 spec:
   title: OpenTelemetry
+  category: Observability
   description: The collectors the OpenTelemetry Operator runs, what goes through them and what they couldn't deliver, and the instrumentation it adds to applications.
   icon: telescope
   requires:

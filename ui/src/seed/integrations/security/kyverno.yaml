@@ -4,6 +4,7 @@ metadata:
   name: kyverno
 spec:
   title: Kyverno
+  category: Security
   description: The policies Kyverno enforces across the fleet, what its background scans find in what's already running, and the requests it turned away.
   icon: shield-check
   requires:

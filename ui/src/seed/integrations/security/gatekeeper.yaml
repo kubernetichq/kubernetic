@@ -4,6 +4,7 @@ metadata:
   name: gatekeeper
 spec:
   title: Gatekeeper
+  category: Security
   description: The policies OPA Gatekeeper checks across the fleet, what its audits find breaking them in what is already running, and the requests it turned away.
   icon: shield-check
   requires:

@@ -4,6 +4,7 @@ metadata:
   name: argocd
 spec:
   title: Argo CD
+  category: Delivery
   description: Applications delivered by Argo CD, and the ApplicationSets and projects behind them.
   icon: git-branch
   requires:

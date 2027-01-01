@@ -4,6 +4,7 @@ metadata:
   name: flux
 spec:
   title: Flux
+  category: Delivery
   description: The platform layer Flux reconciles on every cluster from the fleet repository, and every Flux object behind it.
   icon: workflow
   requires:

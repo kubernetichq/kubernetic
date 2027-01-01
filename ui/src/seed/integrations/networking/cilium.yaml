@@ -4,6 +4,7 @@ metadata:
   name: cilium
 spec:
   title: Cilium
+  category: Networking
   description: Cilium's network policies, cluster-wide and in each namespace, the endpoints and identities they are enforced on, and the nodes and load balancer addresses beneath.
   icon: hexagon
   requires:

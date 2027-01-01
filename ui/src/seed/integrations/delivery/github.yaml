@@ -9,6 +9,7 @@ metadata:
   name: github
 spec:
   title: GitHub
+  category: Delivery
   description: The organization's repositories on GitHub and their open pull requests, with the ones waiting on you first.
   icon: git-pull-request
   requires:

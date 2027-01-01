@@ -10,6 +10,7 @@ metadata:
   name: home
 spec:
   title: Overview
+  category: Portal
   description: Every cluster, node and workload the portal manages, at a glance.
   icon: layout-dashboard
   widgets:
@@ -138,6 +139,7 @@ metadata:
   name: self-service
 spec:
   title: Self-service
+  category: Portal
   description: Create what your platform offers, from a form.
   icon: sparkles
   widgets:
@@ -172,6 +174,7 @@ metadata:
   name: workloads
 spec:
   title: Workloads
+  category: Workloads
   description: Pods and what runs them across the fleet — Deployments, StatefulSets, DaemonSets, Jobs and CronJobs.
   icon: boxes
   widgets:
@@ -304,6 +307,7 @@ metadata:
   name: events
 spec:
   title: Events
+  category: Observability
   icon: activity
   widgets:
     - { id: type, type: filter, control: select, label: Type, options: [Warning, Normal], default: Warning, colSpan: 3 }
@@ -459,6 +463,7 @@ metadata:
   name: nodes
 spec:
   title: Nodes & capacity
+  category: Platform
   icon: server
   widgets:
     - id: ready
@@ -581,6 +586,7 @@ metadata:
   name: networking
 spec:
   title: Networking
+  category: Networking
   description: "How workloads are reached: the Services in front of them and the pods behind those, the Ingresses routing hostnames in from outside, and the NetworkPolicies deciding which pods may talk to which."
   icon: network
   widgets:
@@ -677,6 +683,7 @@ metadata:
   name: configuration
 spec:
   title: Configuration
+  category: Workloads
   description: The ConfigMaps and Secrets pods read their settings and credentials from. Secrets are listed by their metadata, type and how many keys they hold, never their values.
   icon: settings
   widgets:
@@ -739,6 +746,7 @@ metadata:
   name: storage
 spec:
   title: Storage
+  category: Storage
   description: Claims, the volumes behind them and the storage classes that provision them. Volumes and classes are cluster-wide, so they show only to those who may list them.
   icon: hard-drive
   widgets:
@@ -832,6 +840,7 @@ metadata:
   name: studio
 spec:
   title: Studio
+  category: Portal
   description: The portal is built from these custom resources. Edit them here or with kubectl.
   icon: palette
   widgets:
@@ -906,6 +915,7 @@ metadata:
   name: profiles
 spec:
   title: Profiles
+  category: Portal
   description: The sidebar each role gets. Changes apply to everyone a profile is for.
   icon: user
   widgets:
@@ -938,6 +948,7 @@ metadata:
   name: access
 spec:
   title: Access
+  category: Portal
   description: Who can do what, where. AccessPolicies are enforced by the API and reflected in the UI.
   icon: shield
   widgets:
@@ -971,6 +982,7 @@ metadata:
   name: autoscaling
 spec:
   title: Autoscaling
+  category: Autoscaling
   description: What the Vertical Pod Autoscaler recommends each workload ask for, from what its pods have used, and which it resizes itself.
   icon: scaling
   requires:

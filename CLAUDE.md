@@ -532,7 +532,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`Page`, `View`, `Form`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
 - The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects,
-  falling back to the `default: true` one; Pages carry no navigation;
+  falling back to the `default: true` one; Pages carry no navigation
+  (a Page's `category` is what it is about, for ⌘K alone, never its section);
   it arranges, never grants. See `docs/design/navigation-profiles.md`.
   Each user arranges their own on top (`SidebarNav`, `lib/sidebarLayout.ts`):
   entries dragged within and across sections, hidden or added from the

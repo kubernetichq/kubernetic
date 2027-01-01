@@ -4,6 +4,7 @@ metadata:
   name: tekton
 spec:
   title: Tekton
+  category: Delivery
   description: The pipelines running now, those that failed last, and how each pipeline's last run went.
   icon: workflow
   requires:

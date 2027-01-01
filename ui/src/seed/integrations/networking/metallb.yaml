@@ -4,6 +4,7 @@ metadata:
   name: metallb
 spec:
   title: MetalLB
+  category: Networking
   description: The addresses MetalLB gives LoadBalancer Services where no cloud does, how the network learns of them, and the Services still waiting for one.
   icon: radio-tower
   requires:
