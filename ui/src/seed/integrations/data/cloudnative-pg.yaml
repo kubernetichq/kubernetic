@@ -368,7 +368,7 @@ spec:
             - { header: Role, path: 'metadata.labels["cnpg.io/instanceRole"]', format: status, intents: { primary: info, replica: neutral } }
             - { header: Status, path: $status, format: status }
             - { header: Node, path: spec.nodeName, format: mono }
-            - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+            - { header: Restarts, path: $cells.Restarts, align: right }
             - { header: Age, path: metadata.creationTimestamp, format: age }
         - id: volumes
           type: table

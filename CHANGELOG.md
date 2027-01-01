@@ -26,9 +26,15 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Logs from before a restart.** Once a container has restarted, Logs can show
   what its previous run wrote, as `kubectl logs --previous` does; its last exit
   on the pod's page opens it.
+- The user menu links to the documentation.
 
 ### Changed
 
+- Overview counts the pods that are healthy, running or completed, and its counts
+  of clusters, nodes and pods turn yellow under 100% and red under 90%, as
+  Workloads' do: they were green whatever they said.
+- On Overview, "Pods that need attention" takes the page's width, so a status is
+  no longer cut short, nor restarts and age out of view.
 - An object's conditions are on its Metadata tab, over its labels and
   annotations, rather than on Overview. What says something is wrong
   stays on Overview, while it is: a pod no node takes, a Deployment that isn't
@@ -50,6 +56,14 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Fixed
 
+- Restarts on Overview, and of a CloudNativePG cluster's instances, count every
+  container of a pod, and say how long ago the last was: they counted the first
+  container alone.
+- A Cards widget added in the Studio lists your clusters: it asked for the demo's
+  hub, and failed anywhere else.
+- The Studio page no longer names a cluster as where its resources are, which made
+  no sense run locally.
+- `/studio` and `/explore` open the Studio and the cluster explorer.
 - "Controlled by" on a pod's page opens what it names.
 - Tab reaches a form's pickers, switches and buttons, and every dialog's
   buttons, in Safari and the macOS app: it went from one text field to the next.

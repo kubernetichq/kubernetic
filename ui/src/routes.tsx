@@ -1,8 +1,12 @@
 import { Navigate, type RouteObject } from "react-router"
+import { DEFAULT_CLUSTER } from "@/api/idp"
+import { useClusters } from "@/api/idpHooks"
 import { NavHistoryRoot, TabOutlet } from "@/app/navHistory"
 import { OnboardingGate } from "@/app/onboarding"
+import { useScope } from "@/app/scope"
 import { StartupGate } from "@/app/startupCheck"
 import { AppShell } from "@/components/templates/AppShell"
+import { paths } from "@/lib/routing"
 import { CreatePage } from "@/pages/CreatePage"
 import { ExploreGroupPage } from "@/pages/ExploreGroupPage"
 import { ExplorePage } from "@/pages/ExplorePage"
@@ -15,6 +19,15 @@ import { ResourceDetailPage } from "@/pages/ResourceDetailPage"
 import { ResourceListPage, ResourceListRedirect } from "@/pages/ResourceListPage"
 import { StudioFormPage, StudioNewForm, StudioNewPage, StudioNewView, StudioPage, StudioViewPage } from "@/pages/StudioPage"
 import { WelcomePage } from "@/pages/WelcomePage"
+
+/** `/explore` names no cluster: the scope's when it is one, else the one to start from. */
+function ExploreRedirect() {
+  const { scope } = useScope()
+  const { clusters, isPending } = useClusters()
+  if (isPending) return null
+  const picked = clusters.some((c) => c.metadata.name === scope.cluster)
+  return <Navigate to={paths.explore(picked ? scope.cluster : DEFAULT_CLUSTER)} replace />
+}
 
 /**
  * The only hard-coded screens are generic: a Page renderer, a resource
@@ -55,6 +68,9 @@ export const routes: RouteObject[] = [
           { path: "r/:cluster/:group/:version/:resource/:namespace/:name", element: <ResourceDetailPage /> },
           { path: "create/:form", element: <CreatePage /> },
           { path: "clusters/new", element: <NewClusterPage /> },
+          // What a builder's or an explorer's URL says with its end cut off.
+          { path: "studio", element: <Navigate to={paths.page("studio")} replace /> },
+          { path: "explore", element: <ExploreRedirect /> },
           { path: "explore/:cluster", element: <ExplorePage /> },
           { path: "explore/:cluster/:group", element: <ExploreGroupPage /> },
           { path: "*", element: <NotFoundPage /> },

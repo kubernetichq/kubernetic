@@ -1,4 +1,4 @@
-import type { Widget, WidgetType } from "@/api/idp"
+import { HUB_CLUSTER, type Widget, type WidgetType } from "@/api/idp"
 
 export interface WidgetTemplate {
   type: WidgetType
@@ -74,7 +74,7 @@ export const WIDGET_TEMPLATES: WidgetTemplate[] = [
       type: "cards",
       title: "Clusters",
       colSpan: 12,
-      query: { cluster: "mgmt-eu-west", group: "portal.kubernetic.com", version: "v1alpha1", resource: "clusters" },
+      query: { cluster: HUB_CLUSTER, group: "portal.kubernetic.com", version: "v1alpha1", resource: "clusters" },
       card: { title: "spec.displayName", subtitle: "metadata.name", status: "status.phase", icon: "spec.provider", link: "/explore/{{metadata.name}}" },
     }),
   },
