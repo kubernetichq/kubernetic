@@ -35,20 +35,21 @@ export function ContainerStates({ pod, podRef }: { pod: K8sObject; podRef: Objec
   if (partial && asked.isPending) return <Skeleton className="h-3 w-32" />
   const whole = partial ? asked.data : pod
   return (
-    <>
+    // A line each, the states in a column: only a name with no room left wraps.
+    <span className="grid grid-cols-[auto_auto_auto] items-center gap-x-2 gap-y-1">
       {(whole ? counted(whole) : []).map((c) => {
         const state = stateOf(c)
         return (
-          <span key={c.name} className="flex items-center gap-1.5">
+          <span key={c.name} className="contents">
             <StatusDot intent={state === "NotReady" ? "warning" : intentOf(state)} className="rounded-[2px]" />
-            <span className="font-mono">{c.name}</span>
-            <span className="text-muted-foreground">
+            <span className="font-mono wrap-anywhere">{c.name}</span>
+            <span className="whitespace-nowrap text-muted-foreground">
               {state}
               {!!c.restartCount && `, ${c.restartCount} restart${c.restartCount === 1 ? "" : "s"}`}
             </span>
           </span>
         )
       })}
-    </>
+    </span>
   )
 }

@@ -51,7 +51,7 @@ export function RatioBoxes({ ready, want, of = "ready", intent, boxesOnly, detai
           )}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="flex-col items-start gap-1">
+      <TooltipContent className="max-w-[min(42rem,var(--radix-tooltip-content-available-width))] flex-col items-start gap-1">
         <span>
           {ready} of {want} {of}
         </span>
