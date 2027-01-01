@@ -10,7 +10,7 @@ import { matchesWhere } from "@/lib/where"
 import { parseApiVersion, typeOfObject } from "@/lib/k8s"
 import { uncovered } from "@/lib/coverage"
 import { ownedOnly } from "@/lib/owned"
-import { onlyServing, parseTypeName, servedTypes, typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
+import { formRequires, onlyServing, parseTypeName, servedTypes, typeName, unmetRequirements, type ServedTypes } from "@/lib/requires"
 import { paths } from "@/lib/routing"
 import { renderDeep } from "@/lib/template"
 import { api } from "./client"
@@ -232,6 +232,14 @@ export function useView(group: string, resource: string): View | undefined {
 export function useForms() {
   const q = useResourceList(IDP_TYPES.forms)
   return { ...q, forms: (q.data?.items ?? []) as ClusterObject<Form>[] }
+}
+
+/** The Forms of a type some cluster serves: those worth offering. Pending until the Clusters say what is served, as `useVisiblePages` is. */
+export function useAvailableForms() {
+  const q = useForms()
+  const served = useServedTypes()
+  const forms = useMemo(() => ((q.data?.items ?? []) as ClusterObject<Form>[]).filter((f) => !unmetRequirements(formRequires(f), served).length), [q.data, served])
+  return { ...q, isPending: q.isPending || !served.settled, forms }
 }
 
 export function useForm(name: string | undefined) {

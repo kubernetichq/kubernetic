@@ -768,6 +768,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
 - Of two Forms for one type (a Rollout's canary and blue-green), one has the
   `target`, for "New …", and each `edits` those it can say (a `where`); an
   object none can is edited as YAML.
+- A Form is offered (⌘K, Self-service) only while some cluster serves its
+  `target` (`formRequires`, `useAvailableForms`); one with no `target` says what
+  it needs in `requires`. The Studio lists them all.
 - Two projects may share an API group (Argo CD and Argo Rollouts,
   `argoproj.io`): a Page `requires` a resource of its own, never the group.
   And two types may share a kind and a plural (Knative's Service and

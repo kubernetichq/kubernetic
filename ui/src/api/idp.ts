@@ -635,6 +635,8 @@ export interface ChartTrend {
 export interface CardsWidget extends WidgetBase {
   type: "cards"
   query: Query
+  /** Of a list of Forms, only those whose types some cluster serves: a catalog of what can be created. */
+  onlyAvailable?: boolean
   /** IDs of selectable stats and charts whose active filter also applies. */
   filterBy?: string[]
   card: {
@@ -1493,6 +1495,12 @@ export interface FormSpec {
    * Rollout with a canary, one with blue-green. Unset: any of its kind.
    */
   edits?: Where[]
+  /**
+   * Types it needs besides its `target`'s, which counts by itself: those of a
+   * Form with no target. Until at least one cluster serves each, search and
+   * Self-service leave it out; it stays reachable by URL and in the Studio.
+   */
+  requires?: TypeRequirement[]
   fields: FieldSpec[]
   /**
    * Asks the fields a step at a time, in this order, rather than all at once.

@@ -2,7 +2,7 @@ import { Compass, Plus } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
-import { useClusters, useForms, useVisiblePages } from "@/api/idpHooks"
+import { useClusters, useAvailableForms, useVisiblePages } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
 import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
@@ -42,7 +42,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   const { active, layout } = useProfileState()
   // Each page's section in the sidebar the user sees; pages it leaves out show none.
   const sectionOf = useMemo(() => new Map(navSections(active, pages, layout).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages, layout])
-  const { forms } = useForms()
+  const { forms, isPending: formsPending } = useAvailableForms()
   const { clusters } = useClusters()
   // Types open in the scope's cluster, listed from it when it is one.
   const { scope } = useScope()
@@ -65,7 +65,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
       },
       {
         heading: "Create",
-        entries: forms.map((f) =>
+        entries: (formsPending ? [] : forms).map((f) =>
           entry({
             label: `New ${f.spec.title}`,
             names: [f.metadata.name, f.spec.title, ...(f.spec.keywords ?? [])],
@@ -104,7 +104,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         ),
       },
     ],
-    [pages, forms, clusters, discovery.data, sectionOf, scope.cluster],
+    [pages, forms, formsPending, clusters, discovery.data, sectionOf, scope.cluster],
   )
 
   // The palette matches, not cmdk: it ranks items within a group but never moves

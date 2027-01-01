@@ -882,6 +882,8 @@ metadata:
   name: argo-rollout-blue-green
 spec:
   title: Blue-green rollout
+  requires:
+    - { group: argoproj.io, resource: rollouts }
   description: Runs an application with Argo Rollouts, which starts a new version whole beside the old one, then switches to it at once.
   icon: git-commit-horizontal
   category: Applications

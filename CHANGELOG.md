@@ -27,6 +27,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   Postgres is, and so are its forms: "New CloudNativePG cluster". Searching
   "postgres" still finds them: a page or a form may have `keywords` that search
   finds it by.
+- Search and Self-service offer only the forms for what at least one of your
+  clusters runs, as the sidebar does with pages.
 - Search names a form as its title is written: "New Argo CD application", not
   "New argo cd application".
 - An install plan waiting for approval has Approve as its page's main button;

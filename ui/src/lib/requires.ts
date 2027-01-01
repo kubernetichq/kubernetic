@@ -3,7 +3,7 @@
 // `Cluster`'s status lists it: the cluster status controller records what
 // each cluster serves.
 
-import type { Cluster, TypeRequirement } from "@/api/idp"
+import { IDP_GROUP, type Cluster, type Form, type TypeRequirement } from "@/api/idp"
 import type { ListResult } from "@/api/types"
 
 /** kubectl's name for a type: `applications.argoproj.io`, `pods` for the core group. */
@@ -46,8 +46,21 @@ export function onlyServing(list: ListResult, clusters: Cluster[], type: TypeReq
   return { ...list, items: list.items.filter((o) => !without.has(o.$cluster)), errors: list.errors.filter((e) => !without.has(e.cluster)) }
 }
 
+/**
+ * What a Form needs some cluster to serve: the type it creates, and what else
+ * it says in `requires`. The portal's own types are the hub's, or the local
+ * store's, which is no cluster: always there.
+ */
+export function formRequires(form: Form): TypeRequirement[] {
+  const { target, requires = [] } = form.spec
+  return target && target.group !== IDP_GROUP ? [target, ...requires.filter((t) => typeName(t) !== typeName(target))] : requires
+}
+
+/** Whether a cluster serves `t`: with `resource: "*"`, any type of its group. */
+const serves = (served: ServedTypes, t: TypeRequirement) => (t.resource === "*" ? [...served.names].some((n) => n.slice(n.indexOf(".") + 1) === t.group) : served.names.has(typeName(t)))
+
 /** The types in `requires` that no cluster serves. None while that is unknown. */
 export function unmetRequirements(requires: TypeRequirement[] | undefined, served: ServedTypes): TypeRequirement[] {
   if (!served.known) return []
-  return (requires ?? []).filter((t) => !isCoreGroup(t.group) && !served.names.has(typeName(t)))
+  return (requires ?? []).filter((t) => !isCoreGroup(t.group) && !serves(served, t))
 }

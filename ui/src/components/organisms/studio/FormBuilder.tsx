@@ -19,7 +19,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { paths } from "@/lib/routing"
 import { cn } from "@/lib/utils"
 import { FormRunner } from "../FormRunner"
-import { AreaField, ListField, NameField, nameFrom, newNameError, OutlineEntry, Section, SwitchField, TextField, YamlField } from "./fields"
+import { AreaField, ListField, NameField, nameFrom, newNameError, OutlineEntry, RequiresField, Section, SwitchField, TextField, YamlField } from "./fields"
 import { WhereEditor } from "./QueryEditor"
 import { useStudioSave } from "./useStudioSave"
 import { uniqueId } from "./widgetTemplates"
@@ -195,6 +195,7 @@ function FormSettings({ spec, onChange, rename }: { spec: FormSpec; onChange: (s
         <TextField label="API group" value={target.group} onChange={(group) => setTarget({ ...target, group })} mono hint="Of the type it is the “New” of, on its lists. Empty for core types." />
         <TextField label="Resource" value={target.resource} onChange={(resource) => setTarget({ ...target, resource })} mono placeholder="none" />
         <WhereEditor label="Edits only those where" where={spec.edits} onChange={(edits) => onChange({ ...spec, edits: edits.length ? edits : undefined })} />
+        <RequiresField value={spec.requires} onChange={(requires) => onChange({ ...spec, requires })} hint="Hidden from search and Self-service until a cluster serves the type above and each of these, e.g. applications.argoproj.io." />
       </Section>
     </div>
   )
