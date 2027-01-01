@@ -115,27 +115,29 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
     { id: "cluster", label: "Cluster", options: [], selected: several ? [] : [at.cluster] },
     { id: "namespace", label: "Namespace", options: [], selected: splitNamespaces(at.namespace) },
   ]
-  const everywhere = [several && "all clusters", !at.namespace && "all namespaces"].filter(Boolean).join(", ")
+  const narrowed = places.some((p) => p.selected.length > 0)
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Search objects" description={`Objects by name, in ${place}`} shouldFilter={false} className="sm:max-w-2xl">
       <CommandInput ref={input} placeholder="Search objects by name…" value={query} onValueChange={onQuery} />
-      <div
-        className="flex flex-wrap items-center gap-1.5 px-2 pt-2 text-xs text-muted-foreground"
-        // Typing goes on where it was, and Enter on an × is its own, not the selected result's.
-        onMouseDown={(e) => e.preventDefault()}
-        onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}
-      >
-        <span className="pl-1">In</span>
-        <ColumnFilterChips
-          filters={places}
-          onChange={(id, left) => {
-            setWidened((w) => ({ ...w, ...(id === "cluster" ? { cluster: "*" } : { namespace: joinNamespaces(left) }) }))
-            input.current?.focus()
-          }}
-        />
-        {everywhere && <span>{everywhere}</span>}
-      </div>
+      {/* Only what narrows it: with nothing picked, it searches everywhere. */}
+      {narrowed && (
+        <div
+          className="flex flex-wrap items-center gap-1.5 px-2 pt-2 text-xs text-muted-foreground"
+          // Typing goes on where it was, and Enter on an × is its own, not the selected result's.
+          onMouseDown={(e) => e.preventDefault()}
+          onKeyDown={(e) => e.key === "Enter" && e.stopPropagation()}
+        >
+          <span className="pl-1">In</span>
+          <ColumnFilterChips
+            filters={places}
+            onChange={(id, left) => {
+              setWidened((w) => ({ ...w, ...(id === "cluster" ? { cluster: "*" } : { namespace: joinNamespaces(left) }) }))
+              input.current?.focus()
+            }}
+          />
+        </div>
+      )}
       <CommandList className={DIALOG_LIST}>
         {groups.map(({ type, view, found }) => (
           <CommandGroup key={`${type.group}/${type.resource}`} heading={type.kind}>
