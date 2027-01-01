@@ -22,7 +22,8 @@ function toneOf(intent: Intent | undefined, ready: number): Tone {
 /**
  * Ready of wanted (`2/3`) as a box each, those ready first and filled, the
  * rest hollow: which one isn't ready is not said by its place. Over five, or
- * with more ready than wanted (a rollout), a meter or the figure alone. The
+ * with more ready than wanted (a rollout), a meter or the figure alone; a dash for
+ * none wanted (scaled to zero). The
  * figure is on hover, with `details` under it, rendered only while that is
  * open.
  */
@@ -34,7 +35,7 @@ export function RatioBoxes({ ready, want, of = "ready", intent, details }: { rea
   return (
     <Tooltip hoverable>
       <TooltipTrigger asChild>
-        <span tabIndex={0} aria-label={`${ready} of ${want} ${of}`} className={cn("relative inline-flex items-center gap-2 whitespace-nowrap tabular-nums", want === 0 && "text-muted-foreground")}>
+        <span tabIndex={0} aria-label={`${ready} of ${want} ${of}`} className={cn("relative inline-flex items-center gap-2 whitespace-nowrap tabular-nums", !want && !ready && "text-muted-foreground")}>
           {boxes && (
             <span aria-hidden className="inline-flex items-center gap-1">
               {Array.from({ length: want }, (_, i) => (
@@ -43,7 +44,7 @@ export function RatioBoxes({ ready, want, of = "ready", intent, details }: { rea
             </span>
           )}
           {/* With no boxes to show, the figure stands in for them. */}
-          {!boxes && <span>{figure}</span>}
+          {!boxes && <span>{want || ready ? figure : "—"}</span>}
           {meter && (
             <span aria-hidden className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden rounded-full bg-muted">
               <span className={cn("block h-full rounded-full", ready === want ? "bg-status-good" : FILL[tone])} style={{ width: `${(ready / want) * 100}%` }} />
