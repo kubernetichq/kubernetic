@@ -234,6 +234,7 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: prometheuses }
   icon: flame
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     pods: "{{object.status.selector}}"
   columns:
@@ -432,6 +433,7 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: servicemonitors }
   icon: radar
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -471,6 +473,7 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: podmonitors }
   icon: radar
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -506,6 +509,7 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: prometheusrules }
   icon: bell-ring
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -543,6 +547,7 @@ metadata:
 spec:
   target: { group: monitoring.coreos.com, resource: alertmanagerconfigs }
   icon: route
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

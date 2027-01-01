@@ -164,6 +164,7 @@ metadata:
 spec:
   target: { group: argoproj.io, resource: rollouts }
   icon: git-commit-horizontal
+  order: [{ path: $status, firstIntents: [critical] }]
   # Its ReplicaSets are named after it and their pods' hash, as a Deployment's are.
   related:
     - { name: stable, named: "{{metadata.name}}-{{status.stableRS}}", refType: { group: apps, kind: ReplicaSet } }

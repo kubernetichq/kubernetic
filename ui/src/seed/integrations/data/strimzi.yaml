@@ -199,6 +199,7 @@ metadata:
 spec:
   target: { group: kafka.strimzi.io, resource: kafkas }
   icon: waypoints
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     pods: "strimzi.io/cluster={{object.metadata.name}},strimzi.io/kind=Kafka"
     children:
@@ -530,6 +531,7 @@ metadata:
 spec:
   target: { group: kafka.strimzi.io, resource: kafkatopics }
   icon: list-ordered
+  order: [{ path: $status, firstIntents: [critical] }]
   related:
     - { name: kafka, named: '{{metadata.labels["strimzi.io/cluster"]}}', refType: { group: kafka.strimzi.io, kind: Kafka } }
   # Its own Cluster is the Kafka cluster, a name the portal's column has: so all of them are said here.
@@ -664,6 +666,7 @@ metadata:
 spec:
   target: { group: kafka.strimzi.io, resource: kafkausers }
   icon: user
+  order: [{ path: $status, firstIntents: [critical] }]
   # As with topics: its own Cluster is the Kafka cluster.
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
@@ -736,6 +739,7 @@ metadata:
 spec:
   target: { group: kafka.strimzi.io, resource: kafkaconnects }
   icon: plug
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     pods: "strimzi.io/cluster={{object.metadata.name}},strimzi.io/kind=KafkaConnect"
     children:
@@ -853,6 +857,7 @@ metadata:
 spec:
   target: { group: kafka.strimzi.io, resource: kafkaconnectors }
   icon: puzzle
+  order: [{ path: $status, firstIntents: [critical] }]
   # As with topics: its own Cluster is the Connect cluster.
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }

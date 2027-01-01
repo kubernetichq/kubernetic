@@ -242,6 +242,7 @@ metadata:
 spec:
   target: { group: postgresql.cnpg.io, resource: clusters }
   icon: database
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # What belongs to it names it; of its backups, those a schedule took are beneath that.
     children:

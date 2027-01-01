@@ -912,8 +912,11 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   A view's `sort` is the column its tables are sorted by at first (backups,
   the newest first), until the viewer sorts by another.
   Its `order` is what they start in with no column marked as sorted, as a
-  table's own `order` is (Pods, Deployments, Jobs: those whose status is critical first, by
-  `firstIntents`, the rest as listed).
+  table's own `order` is (those whose status is critical first, by `firstIntents`, the rest as
+  listed). A new View of a type that can fail says so, by a status its list
+  already reads (`$status` where a column shows it or its cells say it, else
+  the printed cell, `$cells.Ready`): another makes the list come whole. What
+  is a history (runs, backups) is the newest first instead, by `sort`.
   The menu's "Add a column" lists the keys of the rows' labels and
   annotations: ticking one adds a column of its values (`kubectl get -L`),
   before Age, remembered with the rest as `$labels/<key>`

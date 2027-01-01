@@ -159,6 +159,7 @@ metadata:
 spec:
   target: { group: serving.knative.dev, resource: services }
   icon: zap
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   topology:
     children:
       - { group: serving.knative.dev, resource: configurations }
@@ -288,6 +289,7 @@ metadata:
 spec:
   target: { group: serving.knative.dev, resource: configurations }
   icon: settings
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   topology:
     # It says what its Service does: a revision's topology starts at that.
     passthrough: true
@@ -301,6 +303,7 @@ metadata:
 spec:
   target: { group: serving.knative.dev, resource: revisions }
   icon: git-commit-horizontal
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # One no route sends to is history: stacked behind those in use.
     history: [{ path: 'metadata.labels["serving.knative.dev/routingState"]', op: eq, value: reserve }]
@@ -386,6 +389,7 @@ metadata:
 spec:
   target: { group: serving.knative.dev, resource: routes }
   icon: route
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   extraColumns:
     - { header: URL, path: status.url, format: link, link: "{{$value}}" }
     - { header: Traffic to, path: "status.traffic[*].revisionName", format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
@@ -420,6 +424,7 @@ metadata:
 spec:
   target: { group: eventing.knative.dev, resource: brokers }
   icon: inbox
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   topology:
     children:
       - { group: eventing.knative.dev, resource: triggers, by: spec.broker }
@@ -478,6 +483,7 @@ metadata:
 spec:
   target: { group: eventing.knative.dev, resource: triggers }
   icon: funnel
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   topology:
     sendsTo:
       rules: spec

@@ -141,6 +141,7 @@ metadata:
 spec:
   target: { group: argoproj.io, resource: applications }
   icon: git-branch
+  order: [{ path: status.health.status, firstIntents: [critical] }]
   topology:
     # What it deployed, in the cluster it deploys to.
     resources: status.resources

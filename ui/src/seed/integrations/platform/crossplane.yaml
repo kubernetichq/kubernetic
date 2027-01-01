@@ -197,6 +197,7 @@ metadata:
 spec:
   target: { group: apiextensions.crossplane.io, resource: compositeresourcedefinitions }
   icon: blocks
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -307,6 +308,7 @@ metadata:
 spec:
   target: { group: pkg.crossplane.io, resource: providers }
   icon: package
+  order: [{ path: $cells.Healthy, firstIntents: [critical] }]
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Package, path: spec.package, format: mono }
@@ -343,6 +345,7 @@ metadata:
 spec:
   target: { group: pkg.crossplane.io, resource: functions }
   icon: square-function
+  order: [{ path: $cells.Healthy, firstIntents: [critical] }]
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Package, path: spec.package, format: mono }
@@ -356,6 +359,7 @@ metadata:
 spec:
   target: { group: platform.acme.io, resource: kubernetesclusters }
   icon: globe
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     resources: spec.crossplane.resourceRefs
     entries: reference
@@ -405,6 +409,7 @@ metadata:
 spec:
   target: { group: platform.acme.io, resource: buckets }
   icon: cylinder
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     resources: spec.crossplane.resourceRefs
     entries: reference

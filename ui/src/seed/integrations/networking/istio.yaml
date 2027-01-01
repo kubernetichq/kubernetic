@@ -125,6 +125,7 @@ metadata:
 spec:
   target: { group: networking.istio.io, resource: virtualservices }
   icon: route
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

@@ -357,6 +357,7 @@ metadata:
 spec:
   target: { group: kustomize.toolkit.fluxcd.io, resource: kustomizations }
   icon: workflow
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     resources: status.inventory.entries
     entries: flux
@@ -462,6 +463,7 @@ metadata:
 spec:
   target: { group: helm.toolkit.fluxcd.io, resource: helmreleases }
   icon: package
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     resources: status.inventory.entries
     entries: flux
@@ -595,6 +597,7 @@ metadata:
 spec:
   target: { group: source.toolkit.fluxcd.io, resource: gitrepositories }
   icon: git-branch
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -659,6 +662,7 @@ metadata:
 spec:
   target: { group: source.toolkit.fluxcd.io, resource: ocirepositories }
   icon: container
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -721,6 +725,7 @@ metadata:
 spec:
   target: { group: source.toolkit.fluxcd.io, resource: helmrepositories }
   icon: package
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -781,6 +786,7 @@ metadata:
 spec:
   target: { group: source.toolkit.fluxcd.io, resource: buckets }
   icon: archive
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -845,6 +851,7 @@ metadata:
 spec:
   target: { group: source.extensions.fluxcd.io, resource: artifactgenerators }
   icon: split
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -931,6 +938,7 @@ metadata:
 spec:
   target: { group: source.toolkit.fluxcd.io, resource: helmcharts }
   icon: package
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1000,6 +1008,7 @@ metadata:
 spec:
   target: { group: image.toolkit.fluxcd.io, resource: imageupdateautomations }
   icon: git-commit-horizontal
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
@@ -1186,6 +1195,7 @@ metadata:
 spec:
   target: { group: notification.toolkit.fluxcd.io, resource: receivers }
   icon: webhook
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -1247,6 +1257,7 @@ metadata:
 spec:
   target: { group: image.toolkit.fluxcd.io, resource: imagepolicies }
   icon: package
+  order: [{ path: $cells.Ready, firstIntents: [critical] }]
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Resolved, path: "status.conditions[type=Ready].message" }
@@ -1301,6 +1312,7 @@ metadata:
 spec:
   target: { group: image.toolkit.fluxcd.io, resource: imagerepositories }
   icon: package
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

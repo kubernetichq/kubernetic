@@ -193,6 +193,7 @@ metadata:
 spec:
   target: { group: opentelemetry.io, resource: opentelemetrycollectors }
   icon: telescope
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Status, description: "Whether its pods are ready. Ready is all a sidecar can say, whose pods are the applications'; Unmanaged, that the operator leaves it alone.", path: $status, format: status }
     - { header: Receivers, description: "What it takes telemetry in by.", path: spec.config.receivers.$keys, format: mono }

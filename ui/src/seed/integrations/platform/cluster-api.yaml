@@ -167,6 +167,7 @@ metadata:
 spec:
   target: { group: cluster.x-k8s.io, resource: clusters }
   icon: globe
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     # What the provider makes for it, named rather than listed: which type that is depends on the provider.
     resources: spec.infrastructureRef
@@ -312,6 +313,7 @@ metadata:
 spec:
   target: { group: cluster.x-k8s.io, resource: machinedeployments }
   icon: layers
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children:
       - { group: cluster.x-k8s.io, resource: machinesets }
@@ -396,6 +398,7 @@ metadata:
 spec:
   target: { group: cluster.x-k8s.io, resource: machinesets }
   icon: layers
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     passthrough: true
     history: [{ path: spec.replicas, op: eq, value: "0" }]
@@ -435,6 +438,7 @@ metadata:
 spec:
   target: { group: cluster.x-k8s.io, resource: machines }
   icon: server
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     resources: spec.infrastructureRef
   columns:
@@ -486,6 +490,7 @@ metadata:
 spec:
   target: { group: controlplane.cluster.x-k8s.io, resource: kubeadmcontrolplanes }
   icon: server-cog
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children:
       - { group: cluster.x-k8s.io, resource: machines }
@@ -561,6 +566,7 @@ metadata:
 spec:
   target: { group: cluster.x-k8s.io, resource: machinehealthchecks }
   icon: stethoscope
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -606,6 +612,7 @@ metadata:
 spec:
   target: { group: cluster.x-k8s.io, resource: clusterclasses }
   icon: clipboard-list
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Variables Ready, path: "status.conditions[type=VariablesReady].status", priority: 1 }
     - { header: Status, path: $status, format: status }

@@ -107,6 +107,7 @@ metadata:
 spec:
   target: { group: cilium.io, resource: ciliumnetworkpolicies }
   icon: brick-wall
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -178,6 +179,7 @@ metadata:
 spec:
   target: { group: cilium.io, resource: ciliumclusterwidenetworkpolicies }
   icon: brick-wall
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -249,6 +251,7 @@ metadata:
 spec:
   target: { group: cilium.io, resource: ciliumendpoints }
   icon: plug
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, description: "Its pod's.", path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -352,6 +355,7 @@ metadata:
 spec:
   target: { group: cilium.io, resource: ciliumloadbalancerippools }
   icon: network
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }

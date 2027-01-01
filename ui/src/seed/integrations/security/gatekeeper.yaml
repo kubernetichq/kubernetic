@@ -163,6 +163,7 @@ metadata:
 spec:
   target: { group: templates.gatekeeper.sh, resource: constrainttemplates }
   icon: scroll-text
+  order: [{ path: $status, firstIntents: [critical] }]
   extraColumns:
     - { header: Status, description: "Ready once Gatekeeper compiled it and made its constraint kind, Error where one of its pods couldn't.", path: $status, format: status }
     - { header: Constraint kind, description: "The kind it defines, whose objects apply the policy.", path: spec.crd.spec.names.kind, format: mono }
@@ -217,6 +218,7 @@ spec:
   # Each ConstraintTemplate makes a kind of its own, so this is the View of all of them.
   target: { group: constraints.gatekeeper.sh, resource: "*" }
   icon: shield-check
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Kind, description: "The kind its ConstraintTemplate defines.", path: kind, format: mono }

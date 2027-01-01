@@ -181,6 +181,7 @@ metadata:
 spec:
   target: { group: postgres-operator.crunchydata.com, resource: postgresclusters }
   icon: database
+  order: [{ path: $status, firstIntents: [critical] }]
   topology:
     children:
       - { group: postgres-operator.crunchydata.com, resource: pgupgrades, by: spec.postgresClusterName }
@@ -654,6 +655,7 @@ metadata:
 spec:
   target: { group: postgres-operator.crunchydata.com, resource: pgupgrades }
   icon: refresh-cw
+  order: [{ path: $status, firstIntents: [critical] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
