@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useRef, useState, type ReactElement, type Ref } from "react"
 import { Link } from "react-router"
 import { useAnyResourceList, useServedTypes } from "@/api/idpHooks"
 import type { CardsWidget as CardsWidgetSpec, Form } from "@/api/idp"
@@ -9,6 +9,7 @@ import { ErrorState, PartialErrorBanner } from "@/components/molecules/ErrorStat
 import { SearchInput } from "@/components/molecules/SearchInput"
 import { SEARCH_KEY, TABLE_ROOT, useSearchKey } from "@/components/molecules/tableFocus"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { compareBy } from "@/lib/order"
 import { getPath } from "@/lib/path"
 import { formRequires, unmetRequirements } from "@/lib/requires"
@@ -40,6 +41,27 @@ function groupItems<T>(items: T[], path: string | undefined): { name: string; it
   return [...groups].sort(([a], [b]) => Number(!a) - Number(!b)).map(([name, items]) => ({ name: name || "Other", items }))
 }
 
+/** Marks a card's text that may be cut short. */
+const CUT = "data-may-cut"
+
+/** All a card says, beneath it while it is hovered or focused, where any of its text (`CUT`) is cut short. `children` is the card. */
+function CardHint({ title, subtitle, children }: { title: string; subtitle: string; children: ReactElement }) {
+  const ref = useRef<HTMLElement>(null)
+  const [open, setOpen] = useState(false)
+  const cut = () => [...(ref.current?.querySelectorAll(`[${CUT}]`) ?? [])].some((el) => el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)
+  return (
+    <Tooltip open={open} onOpenChange={(next) => setOpen(next && cut())}>
+      <TooltipTrigger asChild ref={ref as Ref<HTMLButtonElement>}>
+        {children}
+      </TooltipTrigger>
+      <TooltipContent side="bottom" align="start" collisionPadding={8} className="max-w-sm flex-col items-start gap-1">
+        <span className="font-semibold">{title}</span>
+        {subtitle && <span className="wrap-anywhere">{subtitle}</span>}
+      </TooltipContent>
+    </Tooltip>
+  )
+}
+
 /** A card per object. `title`, `subtitle`, `status` and `icon` are paths into the object. */
 export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
   const { value: query, missing } = useBoundQuery(widget.query)
@@ -60,6 +82,8 @@ export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
   const renderCard = (o: (typeof items)[number]) => {
     const href = c.link ? columnHref({ header: "", link: c.link }, o, query) : undefined
     const status = c.status ? getPath(o, c.status) : undefined
+    const title = String(getPath(o, c.title) ?? o.metadata.name)
+    const subtitle = c.subtitle ? String(getPath(o, c.subtitle) ?? "") : ""
     const body = (
       <div className={cn("flex h-full flex-col gap-3 rounded-xl border bg-card p-4 transition-colors", href && "hover:border-primary/40 hover:bg-accent/40")}>
         <div className="flex items-start gap-3">
@@ -69,8 +93,8 @@ export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
             </div>
           )}
           <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{String(getPath(o, c.title) ?? o.metadata.name)}</p>
-            {c.subtitle && <p className="line-clamp-3 text-xs text-muted-foreground">{String(getPath(o, c.subtitle) ?? "")}</p>}
+            <p {...{ [CUT]: "" }} className="truncate text-sm font-semibold">{title}</p>
+            {subtitle && <p {...{ [CUT]: "" }} className="line-clamp-3 text-xs text-muted-foreground">{subtitle}</p>}
           </div>
           {status !== undefined && <StatusBadge value={String(status)} />}
         </div>
@@ -88,12 +112,16 @@ export function CardsWidget({ widget }: { widget: CardsWidgetSpec }) {
         )}
       </div>
     )
-    return href ? (
-      <Link key={rowKey(o)} to={href} className="block rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-        {body}
-      </Link>
-    ) : (
-      <div key={rowKey(o)}>{body}</div>
+    return (
+      <CardHint key={rowKey(o)} title={title} subtitle={subtitle}>
+        {href ? (
+          <Link to={href} className="block rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+            {body}
+          </Link>
+        ) : (
+          <div>{body}</div>
+        )}
+      </CardHint>
     )
   }
   return (

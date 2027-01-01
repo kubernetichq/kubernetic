@@ -29,7 +29,8 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Find what to create on Self-service.** It has a search box (`/`), by name,
   description or category, and groups its forms by category, applications and
   namespaces first. A Page's Cards widget can do the same: `search`, `groupBy`
-  and `order`, in the Studio too.
+  and `order`, in the Studio too. Hovering a card whose text is cut short shows
+  all of it.
 - The user menu links to the documentation.
 
 ### Changed
