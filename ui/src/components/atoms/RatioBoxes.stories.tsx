@@ -8,6 +8,8 @@ type Story = StoryObj<typeof meta>
 export const AllReady: Story = {}
 export const SomeReady: Story = { args: { ready: 2, intent: "warning" } }
 export const NoneReady: Story = { args: { ready: 0, intent: "critical" } }
+/** A pod that failed: its status is one container's, and how the other ended isn't known. */
+export const OneFailed: Story = { args: { ready: 0, want: 2, intent: "critical", intentOfOne: true } }
 /** A completed pod: nothing is wrong. */
 export const Finished: Story = { args: { ready: 0, want: 1, intent: "info" } }
 /** Up to ten are a box each. */

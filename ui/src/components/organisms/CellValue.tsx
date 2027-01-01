@@ -221,6 +221,7 @@ function RatioCell({ column, obj, type, text }: { column: Column; obj: ClusterOb
       {...ratio}
       of={column.header.toLowerCase()}
       intent={intentOf(displayStatus(obj), column.intents)}
+      intentOfOne={obj.kind === "Pod"}
       details={containers ? <ContainerStates pod={at} podRef={{ cluster: at.$cluster, group: type.group, version: type.version, resource: type.resource, namespace: at.metadata.namespace, name: at.metadata.name }} /> : undefined}
     />
   )
