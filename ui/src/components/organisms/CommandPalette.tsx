@@ -59,7 +59,6 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
           entry({
             label: p.spec.title,
             names: [p.metadata.name, ...(p.spec.keywords ?? [])],
-            keywords: ["page"],
             icon: <DynamicIcon name={p.spec.icon} />,
             detail: sectionOf.get(p.metadata.name),
             to: paths.page(p.metadata.name),
@@ -72,7 +71,6 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
           entry({
             label: `New ${f.spec.title}`,
             names: [f.metadata.name, f.spec.title, ...(f.spec.keywords ?? [])],
-            keywords: ["create"],
             icon: <Plus />,
             to: paths.create(f.metadata.name),
           }),
@@ -84,7 +82,6 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
           entry({
             label: c.metadata.name,
             names: [c.spec.displayName ?? ""],
-            keywords: ["cluster"],
             icon: <Compass />,
             detail: c.spec.environment,
             mono: "label",
@@ -98,7 +95,6 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
           entry({
             label: t.kind,
             names: [t.resource, ...(t.shortNames ?? []), t.group],
-            keywords: ["type"],
             icon: <DynamicIcon name={iconForKind(t.kind, t.group)} />,
             detail: typeKey(t),
             mono: "detail",

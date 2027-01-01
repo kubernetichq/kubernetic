@@ -73,8 +73,6 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   hub, and failed anywhere else.
 - The Studio page no longer names a cluster as where its resources are, which made
   no sense run locally.
-- Typing "pages" in `⌘K` lists them, as "page" does, and so for clusters, types and
-  what can be created; a word half typed ("pag") no longer does.
 - `/studio` and `/explore` open the Studio and the cluster explorer.
 - "Controlled by" on a pod's page opens what it names.
 - Tab reaches a form's pickers, switches and buttons, and every dialog's
