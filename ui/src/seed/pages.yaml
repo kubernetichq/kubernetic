@@ -19,6 +19,7 @@ spec:
       colSpan: 3
       icon: globe
       showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: mgmt-eu-west, group: portal.kubernetic.com, version: v1alpha1, resource: clusters }
       where: [{ path: status.phase, op: eq, value: Ready }]
       # The IDP's own metric (metrics.address), which the hub's Prometheus
@@ -31,6 +32,7 @@ spec:
       colSpan: 3
       icon: server
       showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: nodes }
       where: [{ path: $status, op: eq, value: Ready }]
       trend:
@@ -45,14 +47,15 @@ spec:
         query: 'sum(kube_namespace_status_phase{phase="Active"})'
     - id: pods-running
       type: stat
-      title: Pods running
+      title: Pods healthy
       colSpan: 3
       icon: box
       showTotal: true
+      meter: [{ atLeast: 100, intent: good }, { atLeast: 90, intent: warning }, { atLeast: 0, intent: critical }]
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
-      where: [{ path: $status, op: eq, value: Running }]
+      where: [{ path: $status, op: in, value: [Running, Completed] }]
       trend:
-        query: "sum(kube_pod_status_phase{phase=\"Running\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
+        query: "sum(kube_pod_status_phase{phase=~\"Running|Succeeded\",namespace=~\"{{scope.namespace ?? '.+'}}\"})"
     - id: fleet
       type: cards
       title: Clusters
@@ -75,7 +78,7 @@ spec:
       type: table
       title: Pods that need attention
       description: Every pod in the fleet that is not Running or Completed.
-      colSpan: 8
+      colSpan: 12
       pageSize: 8
       rowClick: details
       query:
@@ -90,8 +93,17 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
-        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: Restarts, path: $cells.Restarts, align: right }
         - { header: Age, path: metadata.creationTimestamp, format: age }
+    - id: namespaces
+      type: table
+      title: Namespaces
+      colSpan: 8
+      pageSize: 8
+      rowClick: details
+      search: true
+      create: true
+      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
     - id: pods-by-status
       type: chart
       title: Pods by status
@@ -99,15 +111,6 @@ spec:
       chart: bar
       groupBy: $status
       query: { cluster: "{{scope.cluster}}", namespace: "{{scope.namespace ?? ''}}", group: "", version: v1, resource: pods }
-    - id: namespaces
-      type: table
-      title: Namespaces
-      colSpan: 12
-      pageSize: 8
-      rowClick: details
-      search: true
-      create: true
-      query: { cluster: "{{scope.cluster}}", group: "", version: v1, resource: namespaces }
     - id: warnings
       type: table
       title: Recent warnings
@@ -135,7 +138,7 @@ metadata:
   name: self-service
 spec:
   title: Self-service
-  description: Golden paths for creating things. Every form here is a Form.
+  description: Create what your platform offers, from a form.
   icon: sparkles
   widgets:
     - id: intro
@@ -143,7 +146,7 @@ spec:
       colSpan: 12
       content: |
         ### Build without a ticket
-        Each template below renders real Kubernetes manifests. You can review the YAML before anything is applied, and your AccessPolicy decides where you can create things.
+        Pick what you need and fill in its form. It shows the YAML before anything is created, and your permissions decide where you can create it.
     - id: catalog
       type: cards
       colSpan: 12
@@ -418,7 +421,7 @@ spec:
         - { header: Pod, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Restarts, template: "{{status.containerStatuses[0].restartCount ?? 0}}", align: right }
+        - { header: Restarts, path: $cells.Restarts, align: right }
         - { header: CPU, path: $usage.cpu }
         - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }

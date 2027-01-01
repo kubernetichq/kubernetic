@@ -1,4 +1,4 @@
-import { Check, ChevronsUpDown, Info, Keyboard, LogOut, MessagesSquare, Moon, Palette, Sparkles, Sun, UserRound } from "lucide-react"
+import { BookOpen, Check, ChevronsUpDown, Info, Keyboard, LogOut, MessagesSquare, Moon, Palette, Sparkles, Sun, UserRound } from "lucide-react"
 import { useEffect, useState } from "react"
 import { api, canSignOut } from "@/api/client"
 import { useWhoami } from "@/api/hooks"
@@ -26,7 +26,7 @@ import { SidebarMenuButton } from "@/components/ui/sidebar"
 import { SHORTCUTS_KEY } from "./ShortcutsDialog"
 import { UpdateMenuItem } from "./UpdateNotice"
 import { rememberDark } from "@/lib/colorMode"
-import { DISCORD_URL } from "@/lib/community"
+import { DISCORD_URL, DOCS_URL } from "@/lib/community"
 import { openInBrowser } from "@/lib/desktopWindow"
 import { themeRoot } from "@/lib/frame"
 
@@ -47,7 +47,7 @@ function useTheme() {
 
 /**
  * The signed-in user, their effective policies, (in demo mode) a persona
- * switcher, the keyboard shortcuts (`onShortcuts`), the community's Discord,
+ * switcher, the keyboard shortcuts (`onShortcuts`), the docs, the community's Discord,
  * About Kubernetic, with
  * its open-source licenses (`onAbout`), and what's new in the version
  * running (`onWhatsNew`).
@@ -124,6 +124,9 @@ export function UserMenu({ onShortcuts, onAbout, onWhatsNew }: { onShortcuts?: (
             <Keyboard /> Keyboard shortcuts <DropdownMenuShortcut>{SHORTCUTS_KEY}</DropdownMenuShortcut>
           </DropdownMenuItem>
         )}
+        <DropdownMenuItem onSelect={() => openInBrowser(DOCS_URL)}>
+          <BookOpen /> Documentation
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => openInBrowser(DISCORD_URL)}>
           <MessagesSquare /> Discord community
         </DropdownMenuItem>
