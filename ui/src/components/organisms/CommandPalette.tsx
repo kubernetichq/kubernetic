@@ -154,7 +154,7 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
           onObjects(search)
         }}
       />
-      <CommandList ref={list}>
+      <CommandList ref={list} className="max-h-[calc(var(--screen-svh)*0.6)]">
         {!shown.length && <p className="py-6 text-center text-sm">No results.</p>}
         {shown.map((g) => (
           <CommandGroup key={g.heading} heading={g.heading}>

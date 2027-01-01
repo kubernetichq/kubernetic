@@ -136,7 +136,7 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
         />
         {everywhere && <span>{everywhere}</span>}
       </div>
-      <CommandList className="max-h-[calc(var(--screen-svh)*0.5)]">
+      <CommandList className="max-h-[calc(var(--screen-svh)*0.6)]">
         {groups.map(({ type, view, found }) => (
           <CommandGroup key={`${type.group}/${type.resource}`} heading={type.kind}>
             {found.slice(0, OBJECT_LIMIT).map((o) => {
