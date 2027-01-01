@@ -53,7 +53,7 @@ export function columnValue(column: Column, obj: unknown): unknown {
 
 /** One schedule, or each of several. */
 function CronCell({ schedules, zone }: { schedules: string[]; zone?: string }) {
-  if (!schedules.length) return <span className="text-muted-foreground">—</span>
+  if (!schedules.length) return <span className="text-muted-foreground">-</span>
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3">
       {schedules.map((s, i) => (
@@ -160,7 +160,7 @@ function RefLink({ column, obj, at, text }: { column: Column; obj: K8sObject; at
     )
   }
   const items = (refs as (ObjectReference | undefined)[]).filter((r): r is ObjectReference & { name: string } => !!r?.name)
-  if (!items.length) return <span className="text-muted-foreground">—</span>
+  if (!items.length) return <span className="text-muted-foreground">-</span>
   return (
     <TruncatedText text={items.map((r) => r.name).join(", ")} items={items.map((r) => ({ text: r.name, content: <RefAnchor column={column} at={at} target={r} text={r.name} /> }))}>
       <span>
@@ -235,9 +235,9 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
   const empty = value === undefined || value === null || value === ""
   switch (column.format) {
     case "ratio":
-      return empty ? <span className="text-muted-foreground">—</span> : <RatioCell column={column} obj={obj} type={type} text={String(value)} />
+      return empty ? <span className="text-muted-foreground">-</span> : <RatioCell column={column} obj={obj} type={type} text={String(value)} />
     case "countAge":
-      return empty ? <span className="text-muted-foreground">—</span> : <CountAge text={String(value)} printedAt={(obj as ClusterObject).$printedAt} />
+      return empty ? <span className="text-muted-foreground">-</span> : <CountAge text={String(value)} printedAt={(obj as ClusterObject).$printedAt} />
     case "boolean":
       return <YesNo value={value} />
     case "status":
@@ -246,26 +246,26 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       if (column.ref && !empty) return <StatusLink column={column} obj={obj} at={owner ?? (obj as ClusterObject)} value={String(value)} />
       return <StatusBadge value={empty ? undefined : String(value)} intents={column.intents} />
     case "duration":
-      return empty ? <span className="text-muted-foreground">—</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>
+      return empty ? <span className="text-muted-foreground">-</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>
     case "cron":
-      return empty ? <span className="text-muted-foreground">—</span> : <CronCell schedules={[value].flat().map(String)} zone={zoneOf(column, obj)} />
+      return empty ? <span className="text-muted-foreground">-</span> : <CronCell schedules={[value].flat().map(String)} zone={zoneOf(column, obj)} />
     case "nextRun":
     case "age":
       return <Age timestamp={empty ? undefined : String(value)} />
     case "labels":
       return <LabelChips labels={value as Record<string, string>} />
     case "cluster":
-      return empty ? <span className="text-muted-foreground">—</span> : <ClusterCell name={String(value)} />
+      return empty ? <span className="text-muted-foreground">-</span> : <ClusterCell name={String(value)} />
     case "namespace":
-      return empty ? <span className="text-muted-foreground">—</span> : <NamespaceCell name={String(value)} at={owner ?? (obj as ClusterObject)} />
+      return empty ? <span className="text-muted-foreground">-</span> : <NamespaceCell name={String(value)} at={owner ?? (obj as ClusterObject)} />
     case "link": {
       // A `[*]` path over nothing (a route with no middlewares) is an empty list.
-      if (empty || (Array.isArray(value) && !value.length)) return <span>—</span>
+      if (empty || (Array.isArray(value) && !value.length)) return <span>-</span>
       if (column.ref) return <RefLink column={column} obj={obj} at={owner ?? (obj as ClusterObject)} text={String(value)} />
       // A list (a list field, or a `[*]` path) links each item, comma separated.
       if (Array.isArray(value) && column.link && column.link !== "$detail") {
         const items = value.filter((v) => v != null && v !== "").map(String)
-        if (!items.length) return <span>—</span>
+        if (!items.length) return <span>-</span>
         const links = items.map((item) => ({ text: item, content: linkTo(columnHref(column, obj as ClusterObject, type, objectHref, item)!, item) }))
         return (
           <TruncatedText text={items.join(", ")} items={links}>
@@ -291,14 +291,14 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       const q = Array.isArray(value) ? quantityOf(value) : value
       const [part, whole] = column.of ? [quantityOf(value), quantityOf([column.of].flat().flatMap((p) => pathValues(obj, p)))] : []
       if (part !== undefined && whole) return <UsedOfCell used={part} total={whole} exact={String(q)} unit={column.format} sortsBy="used" align={column.align ?? "left"} />
-      if (column.format === "number") return empty || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <TruncatedText text={String(q)} className={quiet(String(q))} />
-      return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">—</span> : <Quantity value={q as string | number} unit={column.format} />
+      if (column.format === "number") return empty || typeof q === "object" ? <span className="text-muted-foreground">-</span> : <TruncatedText text={String(q)} className={quiet(String(q))} />
+      return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">-</span> : <Quantity value={q as string | number} unit={column.format} />
     }
     case "mono": {
       const list = Array.isArray(value) ? value.filter((v) => v != null && v !== "").map(String) : undefined
       const text = list ? list.join(", ") : empty ? "" : String(value)
       const items = list?.map((v) => ({ text: v, content: <span className="font-mono">{v}</span> }))
-      if (!text) return <span className="text-muted-foreground">—</span>
+      if (!text) return <span className="text-muted-foreground">-</span>
       return (
         // What truncates has no baseline: this gives it the one of its text, which is smaller than the text beside it.
         <span className="inline-flex max-w-full align-baseline">
@@ -309,7 +309,7 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
     default: {
       // A `[*]` path yields a hole for each item without the field: they aren't values.
       const list = Array.isArray(value) ? value.filter((v) => v !== undefined && v !== null && v !== "") : undefined
-      if (empty || (list && !list.length)) return <span className="text-muted-foreground">—</span>
+      if (empty || (list && !list.length)) return <span className="text-muted-foreground">-</span>
       // A list of plain values reads as a list: `pg_read_all_data, pg_monitor`.
       if (list && list.every((v) => typeof v !== "object")) return <TruncatedText text={list.join(", ")} items={list.map((v) => ({ text: String(v) }))} />
       if (typeof value === "object") return <span className="font-mono text-xs">{JSON.stringify(value)}</span>

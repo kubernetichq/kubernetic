@@ -695,7 +695,7 @@ export function displayStatus(obj: K8sObject | undefined): string | undefined {
 }
 
 export function formatAge(timestamp: string | undefined, now = Date.now()): string {
-  if (!timestamp) return "—"
+  if (!timestamp) return "-"
   const s = Math.max(0, Math.floor((now - new Date(timestamp).getTime()) / 1000))
   if (s < 60) return `${s}s`
   const m = Math.floor(s / 60)

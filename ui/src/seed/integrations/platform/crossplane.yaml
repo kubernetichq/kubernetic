@@ -366,7 +366,7 @@ spec:
     - { header: Cloud, description: "The cloud its composition creates it in.", path: spec.crossplane.compositionSelector.matchLabels.provider }
     - { header: Region, path: spec.region }
     - { header: Version, description: "The Kubernetes version it runs.", path: status.version, format: mono }
-    - { header: Nodes, description: "Nodes it has, of the nodes it asks for.", template: "{{status.nodes ?? '—'}}/{{spec.nodes.count}}", align: right }
+    - { header: Nodes, description: "Nodes it has, of the nodes it asks for.", template: "{{status.nodes ?? '-'}}/{{spec.nodes.count}}", align: right }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Status, path: $status, format: status }
@@ -375,9 +375,9 @@ spec:
     - { header: Resources, path: "status.conditions[type=ResourcesSynced].message" }
     - { header: Environment, path: spec.environment }
     - { header: Region, path: spec.region }
-    - { header: Version, template: "{{status.version ?? '—'}} (asked for {{spec.version}})", format: mono }
+    - { header: Version, template: "{{status.version ?? '-'}} (asked for {{spec.version}})", format: mono }
     - { header: Endpoint, path: status.endpoint, format: mono }
-    - { header: Nodes, template: "{{status.nodes ?? '—'}} of {{spec.nodes.count}} × {{spec.nodes.instanceType}} in {{spec.nodes.pool}}" }
+    - { header: Nodes, template: "{{status.nodes ?? '-'}} of {{spec.nodes.count}} × {{spec.nodes.instanceType}} in {{spec.nodes.pool}}" }
     - { header: Composition, path: spec.crossplane.compositionRef.name, format: mono }
     - header: In the portal
       template: "{{metadata.name}}"

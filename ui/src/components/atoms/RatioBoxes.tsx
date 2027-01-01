@@ -44,7 +44,7 @@ export function RatioBoxes({ ready, want, of = "ready", intent, details }: { rea
             </span>
           )}
           {/* With no boxes to show, the figure stands in for them. */}
-          {!boxes && <span>{want || ready ? figure : "—"}</span>}
+          {!boxes && <span>{want || ready ? figure : "-"}</span>}
           {meter && (
             <span aria-hidden className="absolute inset-x-0 -bottom-px h-0.5 overflow-hidden rounded-full bg-muted">
               <span className={cn("block h-full rounded-full", ready === want ? "bg-status-good" : FILL[tone])} style={{ width: `${(ready / want) * 100}%` }} />

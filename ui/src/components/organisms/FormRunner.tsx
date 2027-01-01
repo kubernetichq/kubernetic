@@ -484,7 +484,7 @@ export function FormRunner({
             </span>
           ) : (
             <>
-              {manifests.length} manifest{manifests.length === 1 ? "" : "s"} for <span className="font-mono text-foreground">{targetCluster || "—"}</span>
+              {manifests.length} manifest{manifests.length === 1 ? "" : "s"} for <span className="font-mono text-foreground">{targetCluster || "-"}</span>
             </>
           )}
         </div>

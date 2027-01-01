@@ -131,7 +131,7 @@ export function CapacityCard({
               <Figure
                 swatch={<span className="size-2 rounded-sm bg-primary/25 ring-1 ring-primary/40" />}
                 term="Requested"
-                value={requested.value !== undefined ? fmt(requested.value) : "—"}
+                value={requested.value !== undefined ? fmt(requested.value) : "-"}
                 pct={requested.value !== undefined ? pctOf(requested.value, t) : undefined}
                 note={requested.note ?? (narrowed ? "Reserved by these pods' requests" : "Reserved by pods' requests: what the scheduler counts")}
               />
@@ -140,7 +140,7 @@ export function CapacityCard({
               <Figure
                 swatch={<span className={cn("h-2.5 w-0.5 rounded-full", limitsPct !== undefined && limitsPct > 100 ? "bg-status-critical" : "bg-foreground/70")} />}
                 term="Limits"
-                value={limitsNone ? "Not set" : limits.value !== undefined ? `${limitsLowerBound ? "≥ " : ""}${fmt(limits.value)}` : "—"}
+                value={limitsNone ? "Not set" : limits.value !== undefined ? `${limitsLowerBound ? "≥ " : ""}${fmt(limits.value)}` : "-"}
                 pct={limitsPct}
                 critical={limitsPct !== undefined && limitsPct > 100}
                 note={
@@ -159,7 +159,7 @@ export function CapacityCard({
               <Figure
                 swatch={<span className={cn("size-2 rounded-sm", METER_FILL[intent])} />}
                 term="Used"
-                value={used.value !== undefined ? fmt(used.value) : "—"}
+                value={used.value !== undefined ? fmt(used.value) : "-"}
                 pct={used.value !== undefined ? pctOf(used.value, t) : undefined}
                 note={used.note ?? "Measured now by metrics-server, including the system's own share"}
               />

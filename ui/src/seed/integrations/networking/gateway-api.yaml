@@ -207,7 +207,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Listener, description: "The Gateway listener it attaches to.", path: "spec.parentRefs[0].sectionName", format: mono }
-    - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+    - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '-'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
     - { header: Accepted, description: "Whether the Gateway accepted it.", path: "status.parents[0].conditions[type=Accepted].status", format: status }
     - { header: Refs resolved, description: "Whether every backend it names exists and may be referenced.", path: "status.parents[0].conditions[type=ResolvedRefs].status", format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
@@ -286,13 +286,13 @@ spec:
     - { header: Host, description: "The first hostname (SNI) it matches.", path: "spec.hostnames[0]", format: mono }
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
-    - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+    - { header: Backend, description: "The first Service and port it sends to.", template: "{{spec.rules[0].backendRefs[0].name ?? '-'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
     - { header: Accepted, description: "Whether the Gateway accepted it.", path: "status.parents[0].conditions[type=Accepted].status", format: status }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Hosts, path: spec.hostnames, format: mono }
     - { header: Gateway, template: "{{spec.parentRefs[0].namespace ?? metadata.namespace}}/{{spec.parentRefs[0].name}}", format: mono }
     - { header: Listener, path: "spec.parentRefs[0].sectionName", format: mono }
-    - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '—'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
+    - { header: Backend, template: "{{spec.rules[0].backendRefs[0].name ?? '-'}}:{{spec.rules[0].backendRefs[0].port ?? ''}}", format: mono }
     - { header: Accepted, path: "status.parents[0].conditions[type=Accepted].message" }
     - { header: References, path: "status.parents[0].conditions[type=ResolvedRefs].message" }

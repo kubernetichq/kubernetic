@@ -114,7 +114,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Namespace, path: metadata.namespace, format: namespace }
         - { header: Status, path: $status, format: status }
-        - { header: Scraped by, template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+        - { header: Scraped by, template: "{{status.bindings[0].name ?? '-'}}", format: mono }
         - { header: Labels, path: metadata.labels, format: labels }
     - id: podmonitors
       type: table
@@ -437,7 +437,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
-    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '-'}}", format: mono }
     - { header: Port, description: "The Service port it scrapes.", path: "spec.endpoints[0].port", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -476,7 +476,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Accepted when a Prometheus selects it and loaded it; NotSelected when none does, so nothing scrapes it.", path: $status, format: status }
-    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '—'}}", format: mono }
+    - { header: Scraped by, description: "The Prometheus that selects it.", template: "{{status.bindings[0].name ?? '-'}}", format: mono }
     - { header: Port, description: "The pod port it scrapes.", path: "spec.podMetricsEndpoints[0].port", format: mono }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:

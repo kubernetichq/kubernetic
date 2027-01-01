@@ -875,7 +875,7 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   NodePool's CPU `of: spec.limits.cpu`), or with several paths that add up to it
   (an address pool's assigned and available, `format: number`): the value over a
   meter, from the object alone. `used` is for what only Prometheus knows. A summary field only some of
-  a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "—" on all
+  a type have (a Node's Karpenter pool) is `hideWhenEmpty`, never a "-" on all
   the others. A `ref` names its type by `apiVersion`, or by its group alone, as `group` (a
   `nodeClassRef`) or `apiGroup` (Cluster API's `infrastructureRef`).
 - A `table` widget names a type, not its columns: leaving out `columns` takes

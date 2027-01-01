@@ -93,7 +93,7 @@ export function ClusterSetupForm({ candidates, onRegistered }: { candidates: Clu
           <dt className="text-muted-foreground">Name</dt>
           <dd className="font-mono">{candidate.name}</dd>
           <dt className="text-muted-foreground">API server</dt>
-          <dd className="font-mono break-all">{candidate.server || "—"}</dd>
+          <dd className="font-mono break-all">{candidate.server || "-"}</dd>
         </dl>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field id="cluster-display-name" label="Display name">

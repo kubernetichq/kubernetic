@@ -5,5 +5,5 @@ export function YesNo({ value }: { value: unknown }) {
   const text = String(value ?? "").toLowerCase()
   if (text === "true") return <Check role="img" aria-label="Yes" className="inline size-4 align-text-bottom" />
   if (text === "false") return <X role="img" aria-label="No" className="inline size-3.5 align-text-bottom text-muted-foreground/60" />
-  return <span className="text-muted-foreground">{text ? String(value) : "—"}</span>
+  return <span className="text-muted-foreground">{text ? String(value) : "-"}</span>
 }
