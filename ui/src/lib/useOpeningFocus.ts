@@ -1,4 +1,5 @@
 import { useEffect, useRef, type RefObject } from "react"
+import { focusShown } from "./focusShown"
 
 /** How long what opens is left to fill itself in (a sole cluster is picked by itself) before the focus lands. */
 const SETTLES_MS = 50
@@ -21,7 +22,7 @@ export function useOpeningFocus(root: RefObject<HTMLElement | null>, id: string 
         const target = el.querySelector<HTMLElement>(`#${CSS.escape(id)}:not(:disabled)`)
         if (!target || done.current) return
         done.current = true
-        target.focus()
+        focusShown(target)
       }, SETTLES_MS)
     }
     const stop = () => {
