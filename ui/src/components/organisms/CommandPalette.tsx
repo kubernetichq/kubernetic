@@ -1,4 +1,4 @@
-import { Boxes, Compass, Plus } from "lucide-react"
+import { Compass, Plus } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
@@ -172,14 +172,6 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
             ))}
           </CommandGroup>
         ))}
-        {/* Nothing to go to: Enter looks among the objects instead. */}
-        {onObjects && !shown.length && (
-          <CommandGroup>
-            <CommandItem value="search objects" onSelect={() => onObjects(search)}>
-              <Boxes /> <span className="min-w-0 truncate">Search objects for “{search.trim()}”</span>
-            </CommandItem>
-          </CommandGroup>
-        )}
       </CommandList>
       {/* What the keys do, in view however long the list is. */}
       <div className="-mx-1 mt-1 -mb-1 flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">
