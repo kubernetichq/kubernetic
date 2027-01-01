@@ -8,7 +8,7 @@ import { useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
 import { ColumnFilterChips, type ColumnFilterSpec } from "@/components/molecules/ColumnFilters"
 import { PartialErrorBanner } from "@/components/molecules/ErrorState"
-import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
+import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, DIALOG_LIST } from "@/components/ui/command"
 import { typesOf } from "@/lib/anyType"
 import { onWindowKey } from "@/lib/frame"
 import { joinNamespaces, splitNamespaces } from "@/lib/names"
@@ -136,7 +136,7 @@ export function ObjectSearch({ open, onOpenChange, query, onQuery }: { open: boo
         />
         {everywhere && <span>{everywhere}</span>}
       </div>
-      <CommandList className="max-h-[calc(var(--screen-svh)*0.6)]">
+      <CommandList className={DIALOG_LIST}>
         {groups.map(({ type, view, found }) => (
           <CommandGroup key={`${type.group}/${type.resource}`} heading={type.kind}>
             {found.slice(0, OBJECT_LIMIT).map((o) => {

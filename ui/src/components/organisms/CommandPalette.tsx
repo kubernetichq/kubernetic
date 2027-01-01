@@ -8,7 +8,7 @@ import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
 import { Kbd } from "@/components/atoms/Kbd"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
-import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
+import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, DIALOG_LIST } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
 import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
@@ -155,7 +155,7 @@ export function CommandPalette({ open, onOpenChange, onObjects }: { open: boolea
           onObjects(search)
         }}
       />
-      <CommandList ref={list} className="max-h-[calc(var(--screen-svh)*0.6)]">
+      <CommandList ref={list} className={DIALOG_LIST}>
         {!shown.length && <p className="py-6 text-center text-sm">No results.</p>}
         {shown.map((g) => (
           <CommandGroup key={g.heading} heading={g.heading}>
