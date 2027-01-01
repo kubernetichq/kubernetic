@@ -706,7 +706,7 @@ spec:
       patternMessage: Lowercase letters, digits and dashes; at most 42 characters.
       help: "Services are <name>-rw (the primary), <name>-ro (replicas) and <name>-r (any instance)."
       step: placement
-    - { name: instances, label: Instances, type: number, default: 1, min: 1, max: 5, help: "One primary; the rest are streaming replicas, spread across zones. Use 3 in production.", step: postgres }
+    - { name: instances, label: Instances, type: number, default: 1, min: 1, max: 5, help: "One primary; the rest are replicas, spread across zones where there are several.", step: postgres }
     - name: version
       label: Postgres version
       type: select

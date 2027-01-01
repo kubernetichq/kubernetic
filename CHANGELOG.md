@@ -24,8 +24,7 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 ### Changed
 
 - A new Postgres cluster (CloudNativePG) starts small: one instance, a 10Gi
-  volume and no backups. For production, pick three instances and turn backups
-  on.
+  volume and no backups.
 - The Postgres page is now CloudNativePG, after the operator it shows, as Crunchy
   Postgres is, and so are its forms: "New CloudNativePG cluster". Searching
   "postgres" still finds them: a page or a form may have `keywords` that search
