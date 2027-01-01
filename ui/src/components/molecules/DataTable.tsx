@@ -50,6 +50,8 @@ export interface DataTableProps<T> {
   fill?: boolean
   /** Adds a search box; rows match when this text contains the query. */
   searchText?: (row: T) => string
+  /** What the search box starts with. */
+  initialSearch?: string
   selectedId?: string
   onSelect?: (row: T | undefined, reason: SelectReason) => void
   /** Called with the rows in display order (searched and sorted, all of them). */
@@ -140,6 +142,7 @@ export function DataTable<T>({
   pageSize = 10,
   fill,
   searchText,
+  initialSearch = "",
   selectedId,
   onSelect,
   onRowsChange,
@@ -155,7 +158,7 @@ export function DataTable<T>({
   group,
   className,
 }: DataTableProps<T>) {
-  const [query, setQuery] = useState("")
+  const [query, setQuery] = useState(initialSearch)
   const [picked, setPicked] = useState<Sort>()
   const sort = picked ?? defaultSort
   const { id: sortId, dir: sortDir } = sort ?? {}

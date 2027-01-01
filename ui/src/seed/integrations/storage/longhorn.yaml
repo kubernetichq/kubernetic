@@ -4,6 +4,7 @@ metadata:
   name: longhorn
 spec:
   title: Longhorn
+  category: Storage
   description: Volumes kept in replicas on the nodes' own disks, those missing some first, the room each node has left, and the snapshots and backups to go back to.
   icon: hard-drive
   requires:

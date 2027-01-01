@@ -58,6 +58,7 @@ function PageSettings({
       <Section title="Page">
         <TextField label="Title" value={spec.title} onChange={(title) => onChange({ ...spec, title })} />
         {rename && <NameField value={name} onChange={rename.onChange} error={rename.error} hint={<>Its URL: <code>/p/{name}</code>.</>} />}
+        <TextField label="Category" value={spec.category} onChange={(category) => onChange({ ...spec, category: category || undefined })} hint="What it is about, e.g. Networking: shown in search, which finds it by that too." />
         <AreaField label="Description" value={spec.description} onChange={(description) => onChange({ ...spec, description: description || undefined })} rows={2} />
         <SelectField label="Icon" value={spec.icon ?? ""} options={ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))} onChange={(icon) => onChange({ ...spec, icon })} />
         <RequiresField

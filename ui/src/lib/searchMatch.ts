@@ -6,8 +6,8 @@ export interface Searchable {
   label: string
   /** Its other names: a page's name, a type's resource, short names and group. */
   names: string[]
-  /** What kind of result it is ("page", "type"): typing it lists them all. */
-  keywords: string[]
+  /** What it is about ("Networking"): found by how that begins, after what is named so. */
+  category?: string
 }
 
 /** How many results a group shows while searching. */
@@ -15,7 +15,7 @@ export const GROUP_LIMIT = 10
 
 /** How `rank` found an entry: `level` first, then its group's place (`rankAll`), then `fine`. */
 export interface Match {
-  /** 5 its name (either number), 4 an alias or a name it begins, 3 a word or initials it begins, 2 a name holding it, 1 its kind; 0 is loose. */
+  /** 5 its name (either number), 4 an alias or a name it begins, 3 a word or initials it begins, 2 a name holding it, 1 its category begins so; 0 is loose. */
   level: number
   /** Within a level (0–2), the closer match: an alias over a name it begins. Loose, cmdk's fuzzy score (0–1). */
   fine: number
@@ -28,8 +28,8 @@ export interface Match {
  * singular or plural ("pods" for Pod, "certificate" for Certificates); an alias
  * ("deploy") or a name it begins; a word of it that begins so ("autos" for
  * HorizontalPodAutoscaler), another name it begins, its initials ("hpa"); a
- * name holding the search as typed; its kind ("page"). Else letters picked out
- * of order across its names (cmdk's fuzzy score), `loose`.
+ * name holding the search as typed; a category it begins. Else letters picked
+ * out of order across its names (cmdk's fuzzy score), `loose`.
  */
 export function rank(e: Searchable, q: string): Match | null {
   const s = q.trim().toLowerCase()
@@ -44,7 +44,7 @@ export function rank(e: Searchable, q: string): Match | null {
   if (s.length >= 2 && initials(e.label).startsWith(s)) return strict(3)
   if (label.includes(s)) return strict(2, 1)
   if (names.some((n) => n.includes(s))) return strict(2)
-  if (s.length >= 3 && e.keywords.some((k) => k.startsWith(s))) return strict(1)
+  if (e.category?.toLowerCase().startsWith(s)) return strict(1)
   const fuzzy = defaultFilter([e.label, ...e.names].join(" "), s)
   return fuzzy > 0.1 ? { level: 0, fine: fuzzy, loose: true } : null
 }

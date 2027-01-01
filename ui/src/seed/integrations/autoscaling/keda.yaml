@@ -4,6 +4,7 @@ metadata:
   name: keda
 spec:
   title: KEDA
+  category: Autoscaling
   description: Workloads and Jobs scaled by what there is to work through (queues, request rates, schedules), down to zero, and how KEDA reads each of them.
   icon: zap
   requires:

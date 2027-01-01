@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/organisms/AppSidebar"
 import { CommandPalette } from "@/components/organisms/CommandPalette"
+import { ObjectSearch } from "@/components/organisms/ObjectSearch"
 import { PortForwardsMenu } from "@/components/organisms/PortForwardsMenu"
 import { ScopePicker } from "@/components/organisms/ScopePicker"
 import { AboutDialog } from "@/components/organisms/AboutDialog"
@@ -65,11 +66,22 @@ const corner = (center: string) => {
 /**
  * The frame every screen renders in: data-driven sidebar, the screen's title
  * and actions, the cluster and namespace scope, the port forwards (run
- * locally, while any runs), ⌘K palette, ? shortcuts, About, What's new (once by itself on the first start on a
+ * locally, while any runs), ⌘K palette, ⌘/ object search, ? shortcuts, About, What's new (once by itself on the first start on a
  * newer version), scrolling content, terminal panel.
  */
 export function AppShell({ children }: { children: ReactNode }) {
-  const [search, setSearch] = useState(false)
+  // One search at a time, ⌘K's or ⌘/'s. What is typed goes along from one to the other; opened anew, either is empty.
+  const [search, setSearch] = useState<"go" | "objects" | null>(null)
+  const [query, setQuery] = useState("")
+  const showSearch = useCallback(
+    (next: "go" | "objects" | null) => {
+      if (!search) setQuery("")
+      setSearch(next)
+    },
+    [search],
+  )
+  const showGo = useCallback((open: boolean) => showSearch(open ? "go" : null), [showSearch])
+  const showObjects = useCallback((open: boolean) => showSearch(open ? "objects" : null), [showSearch])
   const [shortcuts, setShortcuts] = useState(false)
   useKeyShortcut(SHORTCUTS_KEY, () => setShortcuts(true))
   // "updates": opened to check for a newer version at once.
@@ -103,7 +115,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     // Behind the card, and in the sidebar beside it (`AppSidebar`), is the one background. The card is
     // `--sidebar`, a step off it in light mode and in dark: white on white, only its border would tell it apart.
     <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen} className="bg-background">
-      <AppSidebar onSearch={() => setSearch(true)} onShortcuts={() => setShortcuts(true)} onAbout={() => setAbout(true)} onWhatsNew={() => showWhatsNew(true)} />
+      <AppSidebar onSearch={() => showGo(true)} onShortcuts={() => setShortcuts(true)} onAbout={() => setAbout(true)} onWhatsNew={() => showWhatsNew(true)} />
       <SidebarSlideSteps />
       {/* The page and the details panel side by side, and the terminals under both. */}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -192,7 +204,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <TerminalDock />
         </div>
       </div>
-      <CommandPalette open={search} onOpenChange={setSearch} />
+      <CommandPalette open={search === "go"} onOpenChange={showGo} query={query} onQuery={setQuery} onObjects={() => showObjects(true)} />
+      <ObjectSearch open={search === "objects"} onOpenChange={showObjects} query={query} onQuery={setQuery} onPages={() => showGo(true)} />
       <ShortcutsDialog open={shortcuts} onOpenChange={setShortcuts} />
       <AboutDialog
         open={!!about}

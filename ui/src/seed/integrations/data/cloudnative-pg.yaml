@@ -4,6 +4,7 @@ metadata:
   name: cnpg
 spec:
   title: CloudNativePG
+  category: Databases
   keywords: [postgres, postgresql, database]
   description: Every Postgres cluster CloudNativePG runs across the fleet, with its instances, roles, databases, backups and poolers.
   icon: database

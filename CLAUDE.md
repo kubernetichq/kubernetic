@@ -532,7 +532,8 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`Page`, `View`, `Form`, `AccessPolicy`, `Profile`, `Cluster`, `Theme`) on the hub
   cluster. Do not hard-code per-resource-type UI; extend the CRDs instead.
 - The sidebar is a `Profile` (sections of Pages) assigned by IdP group subjects,
-  falling back to the `default: true` one; Pages carry no navigation;
+  falling back to the `default: true` one; Pages carry no navigation
+  (a Page's `category` is what it is about, for ⌘K alone, never its section);
   it arranges, never grants. See `docs/design/navigation-profiles.md`.
   Each user arranges their own on top (`SidebarNav`, `lib/sidebarLayout.ts`):
   entries dragged within and across sections, hidden or added from the
@@ -774,6 +775,14 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
 - A Form is offered (⌘K, Self-service) only while some cluster serves its
   `target` (`formRequires`, `useAvailableForms`); one with no `target` says what
   it needs in `requires`. The Studio lists them all.
+- ⌘K goes places (pages, forms, clusters, types) and ⌘/ finds objects by name
+  (`ObjectSearch`), in the scope picked (`useScope`), never the one the
+  screen pins: an object's page doesn't narrow it. An × on either widens that
+  search alone, never the scope. Keep objects out of ⌘K, where they would bury
+  the pages: the bar at the foot of each leads to the other, what was typed
+  going along. Which types ⌘/ finds is their Views' `search` (`order`), never
+  code. Each is listed, by its metadata, as it opens, so none of very many
+  objects: Pods are searched in their own list.
 - Self-service is a `cards` widget over the Forms (`search`, `groupBy` the
   form's `category`, `order`): a new form needs only its `category`, one there
   already where it fits. What leads the page is the widget's `order`, never code.

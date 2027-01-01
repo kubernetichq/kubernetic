@@ -4,6 +4,7 @@ metadata:
   name: crunchy-postgres
 spec:
   title: Crunchy Postgres
+  category: Databases
   description: Every Postgres cluster Crunchy Data's operator (PGO) runs across the fleet, with its instances, backups, upgrades and pgAdmin.
   icon: database
   requires:

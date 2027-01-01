@@ -4,6 +4,7 @@ metadata:
   name: snapshots
 spec:
   title: Snapshots
+  category: Storage
   description: Point-in-time copies of volumes the CSI driver takes, what they were taken of, and the classes that say how. A claim restored from one starts with its data.
   icon: camera
   requires:

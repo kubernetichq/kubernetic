@@ -4,6 +4,7 @@ metadata:
   name: certificates
 spec:
   title: Certificates
+  category: Security
   description: TLS certificates cert-manager issues across the fleet, the issuers that sign them, and the requests, ACME orders and challenges behind each one.
   icon: shield-check
   requires:

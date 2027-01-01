@@ -4,6 +4,7 @@ metadata:
   name: monitoring
 spec:
   title: Monitoring
+  category: Observability
   description: Prometheus, Alertmanager and Grafana on every cluster, run by their operators. What each Prometheus scrapes, the alert rules it loads, where Alertmanager sends alerts, and the dashboards and Grafana alert rules teams keep next to their workloads.
   icon: activity
   requires:

@@ -4,6 +4,7 @@ metadata:
   name: argo-rollouts
 spec:
   title: Argo Rollouts
+  category: Delivery
   description: New versions on their way out, step by step, those that wait for someone or were turned back, and the analyses that judged them.
   icon: git-commit-horizontal
   requires:

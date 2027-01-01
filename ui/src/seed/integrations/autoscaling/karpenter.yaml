@@ -4,6 +4,7 @@ metadata:
   name: karpenter
 spec:
   title: Karpenter
+  category: Autoscaling
   description: The nodes Karpenter launches for pods that find no room, the pools it launches them in, and what keeps one from joining.
   icon: server-cog
   requires:

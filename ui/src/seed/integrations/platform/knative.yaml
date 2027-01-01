@@ -4,6 +4,7 @@ metadata:
   name: knative
 spec:
   title: Knative
+  category: Platform
   description: Services that run only while something asks for them, the revisions their traffic goes to, and the brokers and triggers that pass events on.
   icon: zap
   requires:

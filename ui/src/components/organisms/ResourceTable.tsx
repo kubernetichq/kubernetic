@@ -99,6 +99,7 @@ export function ResourceTable({
   groupBy,
   order,
   search = true,
+  initialSearch,
   toolbar,
   emptyText,
   objectHref,
@@ -138,6 +139,8 @@ export function ResourceTable({
   order?: OrderBy[]
   /** The search box, and the column filters beside it. */
   search?: boolean
+  /** What the search box starts with. */
+  initialSearch?: string
   toolbar?: ReactNode
   emptyText?: string
   /** Where a row's name links to, instead of the object's own page. */
@@ -522,6 +525,7 @@ export function ResourceTable({
         pageSize={pageSize}
         fill={fill}
         group={grouping}
+        initialSearch={initialSearch}
         searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable && onSelect ? (o, reason) => onSelect(o && withoutNewest(o), reason) : undefined}

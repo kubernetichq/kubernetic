@@ -4,6 +4,7 @@ metadata:
   name: velero
 spec:
   title: Velero
+  category: Storage
   description: Backups of each cluster's objects and volumes, the schedules that take them, where they are kept, and what was restored from them.
   icon: archive
   requires:

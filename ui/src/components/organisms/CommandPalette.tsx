@@ -1,15 +1,14 @@
 import { Compass, Plus } from "lucide-react"
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, type ReactNode } from "react"
 import { useNavigate } from "react-router"
 import { useDiscovery } from "@/api/hooks"
 import { useClusters, useAvailableForms, useVisiblePages } from "@/api/idpHooks"
 import { DEFAULT_CLUSTER } from "@/api/idp"
-import { useProfileState } from "@/app/profile"
 import { useScope } from "@/app/scope"
 import { DynamicIcon, iconForKind } from "@/components/atoms/DynamicIcon"
-import { CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut } from "@/components/ui/command"
+import { SearchFooter } from "@/components/molecules/SearchFooter"
+import { CommandDialog, CommandGroup, CommandInput, CommandItem, CommandList, CommandShortcut, DIALOG_LIST } from "@/components/ui/command"
 import { typeKey } from "@/lib/k8s"
-import { navSections } from "@/lib/profile"
 import { paths } from "@/lib/routing"
 import { rankAll, type Searchable } from "@/lib/searchMatch"
 import { onWindowKey } from "@/lib/frame"
@@ -20,7 +19,7 @@ interface Entry extends Searchable {
   /** Unique among entries (cmdk selects items by value): where it goes, then its label. */
   value: string
   icon: ReactNode
-  /** What tells it apart, on its right: a page's section, a type's group. */
+  /** What tells it apart, on its right: a page's category, a type's group. */
   detail?: string
   mono?: "label" | "detail"
   to: string
@@ -34,14 +33,12 @@ interface Group {
 /**
  * ⌘K: jump to any page, form, cluster, or resource type across the fleet.
  * Searching, each group shows its best ten matches, the group with the best
- * match first (`rankAll`).
+ * match first (`rankAll`). The bar at its foot leads to the search of
+ * objects, ⌘/ (`onObjects`); what is typed (`query`) is the same in both.
  */
-export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+export function CommandPalette({ open, onOpenChange, query, onQuery, onObjects }: { open: boolean; onOpenChange: (o: boolean) => void; query: string; onQuery: (q: string) => void; onObjects: () => void }) {
   const navigate = useNavigate()
   const { pages } = useVisiblePages()
-  const { active, layout } = useProfileState()
-  // Each page's section in the sidebar the user sees; pages it leaves out show none.
-  const sectionOf = useMemo(() => new Map(navSections(active, pages, layout).flatMap((s) => s.items.map((it) => [it.page, s.title] as const))), [active, pages, layout])
   const { forms, isPending: formsPending } = useAvailableForms()
   const { clusters } = useClusters()
   // Types open in the scope's cluster, listed from it when it is one.
@@ -56,9 +53,9 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           entry({
             label: p.spec.title,
             names: [p.metadata.name, ...(p.spec.keywords ?? [])],
-            keywords: ["page"],
             icon: <DynamicIcon name={p.spec.icon} />,
-            detail: sectionOf.get(p.metadata.name),
+            category: p.spec.category,
+            detail: p.spec.category,
             to: paths.page(p.metadata.name),
           }),
         ),
@@ -69,7 +66,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           entry({
             label: `New ${f.spec.title}`,
             names: [f.metadata.name, f.spec.title, ...(f.spec.keywords ?? [])],
-            keywords: ["create"],
             icon: <Plus />,
             to: paths.create(f.metadata.name),
           }),
@@ -81,7 +77,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           entry({
             label: c.metadata.name,
             names: [c.spec.displayName ?? ""],
-            keywords: ["cluster"],
             icon: <Compass />,
             detail: c.spec.environment,
             mono: "label",
@@ -95,7 +90,6 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           entry({
             label: t.kind,
             names: [t.resource, ...(t.shortNames ?? []), t.group],
-            keywords: ["type"],
             icon: <DynamicIcon name={iconForKind(t.kind, t.group)} />,
             detail: typeKey(t),
             mono: "detail",
@@ -104,17 +98,13 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
         ),
       },
     ],
-    [pages, forms, formsPending, clusters, discovery.data, sectionOf, scope.cluster],
+    [pages, forms, formsPending, clusters, discovery.data, scope.cluster],
   )
 
   // The palette matches, not cmdk: it ranks items within a group but never moves
   // the groups (it looks one up by its React id, while its `data-value` is its
   // heading), shows every match, and counts letters picked across a name.
-  const [search, setSearch] = useState("")
-  useEffect(() => {
-    if (!open) setSearch("")
-  }, [open])
-  const shown = useMemo(() => rankAll(groups, search), [groups, search])
+  const shown = useMemo(() => rankAll(groups, query), [groups, query])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -135,15 +125,19 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
   // scrolled where arrowing down took it, out of sight of it.
   const list = useRef<HTMLDivElement>(null)
   const onSearch = (v: string) => {
-    setSearch(v)
+    onQuery(v)
     requestAnimationFrame(() => list.current?.scrollTo({ top: 0 }))
   }
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange} title="Search" description="Pages, forms, clusters and resource types" shouldFilter={false} className="sm:max-w-2xl">
-      <CommandInput placeholder="Search pages, clusters, resource types…" value={search} onValueChange={onSearch} />
-      <CommandList ref={list}>
-        <CommandEmpty>No results.</CommandEmpty>
+      <CommandInput
+        placeholder="Search pages, clusters, resource types…"
+        value={query}
+        onValueChange={onSearch}
+      />
+      <CommandList ref={list} className={DIALOG_LIST}>
+        {!shown.length && <p className="py-6 text-center text-sm">No results.</p>}
         {shown.map((g) => (
           <CommandGroup key={g.heading} heading={g.heading}>
             {g.entries.map((e) => (
@@ -160,6 +154,7 @@ export function CommandPalette({ open, onOpenChange }: { open: boolean; onOpenCh
           </CommandGroup>
         ))}
       </CommandList>
+      <SearchFooter other="Search objects" letter="/" onOther={onObjects} />
     </CommandDialog>
   )
 }

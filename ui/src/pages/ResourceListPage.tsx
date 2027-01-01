@@ -31,6 +31,9 @@ export function ResourceListPage() {
   const resource = params.resource ?? "pods"
   const typeRef = { cluster, group, version, resource }
 
+  // What ⌘/ was searching for.
+  const q = search.get("q") ?? ""
+
   const discovery = useFleetDiscovery(cluster, group)
   const type = discovery.data?.find((t) => t.group === group && t.resource === resource)
   const namespaced = type?.namespaced ?? true
@@ -89,7 +92,7 @@ export function ResourceListPage() {
       <TableCountProvider value={report}>
         {/* The screen is the table: it runs to the sides and the bottom of the page's card. */}
         <CardEdgeContext.Provider value={PAGE_EDGE}>
-          <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}`} query={{ ...typeRef, namespace: namespace || undefined, ...(view?.spec.labelSelector ? { labelSelector: view.spec.labelSelector } : {}) }} actions="all" pageSize={20} fill details onRowsChange={remember} />
+          <ResourceTable key={`${cluster}/${typeKey({ group, resource })}/${namespace}/${q}`} initialSearch={q} query={{ ...typeRef, namespace: namespace || undefined, ...(view?.spec.labelSelector ? { labelSelector: view.spec.labelSelector } : {}) }} actions="all" pageSize={20} fill details onRowsChange={remember} />
         </CardEdgeContext.Provider>
       </TableCountProvider>
     </div>

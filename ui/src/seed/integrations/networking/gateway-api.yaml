@@ -4,6 +4,7 @@ metadata:
   name: gateway
 spec:
   title: Gateway
+  category: Networking
   description: How traffic gets in through Gateway API, from the Gateways and their listeners to each route and the policies attached to it.
   icon: waypoints
   requires:

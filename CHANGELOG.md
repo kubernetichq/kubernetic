@@ -26,11 +26,18 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 - **Logs from before a restart.** Once a container has restarted, Logs can show
   what its previous run wrote, as `kubectl logs --previous` does; its last exit
   on the pod's page opens it.
+- **Find an object by name with `⌘/`** (`Ctrl+/`): Deployments, StatefulSets,
+  DaemonSets, CronJobs, Services and Namespaces, in the cluster and namespace
+  picked in the top bar (an × beside each searches beyond it). A pod's whole
+  name finds its Deployment. Any other type is added by its View's `search`.
 - **Find what to create on Self-service.** It has a search box (`/`), by name,
   description or category, and groups its forms by category, applications and
   namespaces first. A Page's Cards widget can do the same: `search`, `groupBy`
   and `order`, in the Studio too. Hovering a card whose text is cut short shows
   all of it.
+- **Pages have a category** (`spec.category`, in the Studio too), such as Networking or
+  Security: `⌘K` shows it beside each page, in place of its section in your
+  sidebar, and finds pages by it. The lists of Pages have it as a column.
 - The user menu links to the documentation.
 
 ### Changed

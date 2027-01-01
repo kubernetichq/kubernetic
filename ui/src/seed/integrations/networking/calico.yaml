@@ -4,6 +4,7 @@ metadata:
   name: calico
 spec:
   title: Calico
+  category: Networking
   description: Network policy in Calico's tiers, from the platform's global policies to each namespace's, the network sets they name, and the pools and hosts beneath.
   icon: brick-wall
   requires:

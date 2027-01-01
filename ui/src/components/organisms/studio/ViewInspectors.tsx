@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { AreaField, ListField, NameField, Section, SwitchField, TextField, YamlField } from "./fields"
 import { WhereEditor } from "./QueryEditor"
 import { uniqueId } from "./widgetTemplates"
+import { modKey } from "@/lib/platform"
 
 const ICONS = ICON_NAMES.map((n) => ({ value: n, label: <span className="flex items-center gap-2"><DynamicIcon name={n} />{n}</span> }))
 
@@ -34,6 +35,14 @@ export function ViewSettings({
       {rename && <NameField value={rename.name} onChange={rename.onChange} error={rename.error} />}
       <SelectField label="Icon" value={spec.icon ?? ""} options={ICONS} onChange={(icon) => onChange({ ...spec, icon: icon || undefined })} />
       <TextField label="Lists only" value={spec.labelSelector} onChange={(labelSelector) => onChange({ ...spec, labelSelector: labelSelector || undefined })} mono placeholder="e.g. !olm.copiedFrom" hint="A label selector its list screen asks the API server for. Empty for all." />
+      <TextField
+        label="Place in object search"
+        value={spec.search ? String(spec.search.order) : ""}
+        onChange={(v) => onChange({ ...spec, search: /\d/.test(v) ? { order: Number(v.replace(/\D/g, "")) } : undefined })}
+        mono
+        placeholder="e.g. 8"
+        hint={`${modKey("/")} finds its objects by name, types with a lower number first. Empty: not searched.`}
+      />
       <YamlField
         label="Related objects"
         value={spec.related}

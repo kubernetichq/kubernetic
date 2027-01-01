@@ -4,6 +4,7 @@ metadata:
   name: olm
 spec:
   title: Operators
+  category: Platform
   description: "Operators installed by Operator Lifecycle Manager (OLM): which are running, which have an upgrade to approve, and which can't be installed and why."
   icon: puzzle
   requires:

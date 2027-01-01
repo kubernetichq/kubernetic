@@ -853,6 +853,11 @@ export type Widget =
 
 export interface PageSpec {
   title: string
+  /**
+   * What it is about ("Networking"): shown beside it in search, which finds it
+   * by that too. Never where it sits in the sidebar, which is its Profile's to say.
+   */
+  category?: string
   /** Other words search finds it by: what the tool it is named after is for ("postgres" for CloudNativePG). */
   keywords?: string[]
   description?: string
@@ -1180,6 +1185,13 @@ export interface ViewSpec {
    * Namespace's Topology leaves out the same. A Page's query says its own.
    */
   labelSelector?: string
+  /**
+   * Has ⌘/ find the type's objects by name, `order` its place among the types
+   * found (lower first). Each is listed, by its metadata, in the scope's
+   * cluster and namespace: for types people look up, not for very long
+   * lists (Pods, whose own list is the place to search them).
+   */
+  search?: { order: number }
   /**
    * Other objects its page reads, which its objects name: the workload a
    * ScaledObject scales. Each is read and watched as the user, on the page

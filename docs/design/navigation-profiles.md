@@ -43,7 +43,8 @@ ordered list of Pages. Each Page shows with its own title and icon.
   everyone, run locally), and the fallback for everyone else.
 - **Pages carry no navigation of their own.** Where a Page sits is only ever
   set in Profiles. The Studio shows, for each Page, the Profiles and sections
-  that list it.
+  that list it. Its `category` ("Networking") says what it is about, the same
+  for everyone, for search (⌘K) alone: never build the sidebar from it.
 - **No page becomes unreachable.** A user with no Profile and no default (or
   who can't read Profiles) gets every visible Page in one alphabetical
   section.

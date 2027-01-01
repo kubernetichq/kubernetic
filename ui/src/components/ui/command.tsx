@@ -32,6 +32,14 @@ function Command({
   )
 }
 
+/**
+ * A dialog's `CommandList`: as tall as its results, up to most of the screen,
+ * gliding to a new height as they change. The cap is in the height itself, not
+ * a `max-height`, or a long list would seem to wait before it shrinks.
+ */
+const DIALOG_LIST =
+  "h-[min(var(--cmdk-list-height),calc(var(--screen-svh)*0.6))] max-h-none transition-[height] duration-150 ease-out motion-reduce:transition-none"
+
 function CommandDialog({
   title = "Command Palette",
   description = "Search for a command to run...",
@@ -56,7 +64,7 @@ function CommandDialog({
       </DialogHeader>
       <DialogContent
         className={cn(
-          "top-1/3 translate-y-0 overflow-hidden rounded-xl! p-0",
+          "top-[12%] translate-y-0 overflow-hidden rounded-xl! p-0",
           className
         )}
         showCloseButton={showCloseButton}
@@ -203,6 +211,7 @@ function CommandShortcut({
 }
 
 export {
+  DIALOG_LIST,
   Command,
   CommandDialog,
   CommandInput,
