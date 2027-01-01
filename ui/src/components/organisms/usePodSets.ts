@@ -6,7 +6,9 @@ import { getPath } from "@/lib/path"
 import { renderTopology } from "@/lib/topology"
 
 export const containersOf = (pod: K8sObject): string[] => pod.spec?.containers?.map((c: { name: string }) => c.name) ?? []
-export const waitingOf = (pod: K8sObject, container: string | undefined) => pod.status?.containerStatuses?.find((c: { name: string }) => c.name === container)?.state?.waiting
+/** Those that run before them, sidecars included: they have logs too. */
+export const initContainersOf = (pod: K8sObject): string[] => pod.spec?.initContainers?.map((c: { name: string }) => c.name) ?? []
+export const waitingOf = (pod: K8sObject, container: string | undefined) => [...(pod.status?.containerStatuses ?? []), ...(pod.status?.initContainerStatuses ?? [])].find((c: { name: string }) => c.name === container)?.state?.waiting
 /** The container kubectl picks when none is named: the one the pod's annotation says, else its first. */
 export const defaultContainer = (pod: K8sObject): string | undefined => {
   const named = pod.metadata.annotations?.["kubectl.kubernetes.io/default-container"]

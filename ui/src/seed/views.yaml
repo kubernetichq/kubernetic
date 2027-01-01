@@ -30,13 +30,83 @@ spec:
     - { header: Pod IP, path: status.podIP, format: mono }
     - { header: QoS class, path: status.qosClass }
     - { header: Image, path: "spec.containers[0].image", format: mono }
-    - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+    - header: Controlled by
+      cases:
+        - { when: [{ path: "metadata.ownerReferences[0].name", op: exists }], value: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
+      format: link
+      ref: "metadata.ownerReferences[0]"
+      hideWhenEmpty: true
     - header: Mounts secrets from
       description: "The SecretProviderClasses whose secrets the Secrets Store CSI Driver mounts in it. It doesn't start until they are."
       path: "spec.volumes[*].csi.volumeAttributes.secretProviderClass"
       format: link
       link: "/r/{{$cluster}}/secrets-store.csi.x-k8s.io/v1/secretproviderclasses/{{metadata.namespace}}/{{$value}}"
       hideWhenEmpty: true
+  overview:
+    # Why it isn't running: no node takes it, or what its containers ended with.
+    - id: not-scheduled
+      type: detail
+      title: Not scheduled
+      colSpan: 12
+      source: "{{object}}"
+      # Both are there only while it isn't scheduled.
+      hideWhenEmpty: true
+      fields:
+        - { header: Reason, path: "status.conditions[type=PodScheduled].reason", format: status, hideWhenEmpty: true }
+        - { header: Message, path: "status.conditions[type=PodScheduled].message", hideWhenEmpty: true }
+    - id: containers
+      type: detail
+      title: Containers
+      description: What each is doing, and how it last ended.
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.containerStatuses
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: State
+          format: status
+          intents: { NotReady: warning }
+          cases:
+            - { when: [{ path: state.running, op: exists }, { path: ready, op: eq, value: "false" }], value: NotReady }
+            - { when: [{ path: state.running, op: exists }], value: Running }
+            - { when: [{ path: state.terminated, op: exists }], value: "{{state.terminated.reason ?? 'Terminated'}}" }
+            - { when: [{ path: state.waiting, op: exists }], value: "{{state.waiting.reason ?? 'Waiting'}}" }
+        - { header: Restarts, path: restartCount, align: right }
+        - header: Last exit
+          description: "Why it last ended, and its exit code: 137 is killed (OOMKilled: over its memory limit), 143 is asked to stop."
+          cases:
+            - { when: [{ path: state.terminated, op: exists }], value: "{{state.terminated.reason ?? 'Terminated'}} ({{state.terminated.exitCode}})" }
+            - { when: [{ path: lastState.terminated, op: exists }], value: "{{lastState.terminated.reason ?? 'Terminated'}} ({{lastState.terminated.exitCode}})" }
+        - { header: Ended, template: "{{state.terminated.finishedAt ?? lastState.terminated.finishedAt}}", format: age }
+        - { header: Message, description: "What it left on ending, else why it waits.", template: "{{state.terminated.message ?? lastState.terminated.message ?? state.waiting.message}}" }
+        - { header: Logs, template: View logs, format: link, link: "/r/{{$object.$cluster}}/core/v1/pods/{{$object.metadata.namespace}}/{{$object.metadata.name}}?tab=logs&container={{name}}" }
+    - id: init-containers
+      type: detail
+      title: Init containers
+      description: "Run one after another before the others start, which wait for them. Sidecars among them keep running."
+      colSpan: 12
+      source: "{{object}}"
+      rows: status.initContainerStatuses
+      hideWhenEmpty: true
+      fields:
+        - { header: Name, path: name, format: mono }
+        - header: State
+          format: status
+          intents: { NotReady: warning }
+          cases:
+            - { when: [{ path: state.running, op: exists }], value: Running }
+            - { when: [{ path: state.terminated, op: exists }], value: "{{state.terminated.reason ?? 'Terminated'}}" }
+            - { when: [{ path: state.waiting, op: exists }], value: "{{state.waiting.reason ?? 'Waiting'}}" }
+        - { header: Restarts, path: restartCount, align: right }
+        - header: Last exit
+          description: "Why it last ended, and its exit code: 137 is killed (OOMKilled: over its memory limit), 143 is asked to stop."
+          cases:
+            - { when: [{ path: state.terminated, op: exists }], value: "{{state.terminated.reason ?? 'Terminated'}} ({{state.terminated.exitCode}})" }
+            - { when: [{ path: lastState.terminated, op: exists }], value: "{{lastState.terminated.reason ?? 'Terminated'}} ({{lastState.terminated.exitCode}})" }
+        - { header: Ended, template: "{{state.terminated.finishedAt ?? lastState.terminated.finishedAt}}", format: age }
+        - { header: Message, description: "What it left on ending, else why it waits.", template: "{{state.terminated.message ?? lastState.terminated.message ?? state.waiting.message}}" }
+        - { header: Logs, template: View logs, format: link, link: "/r/{{$object.$cluster}}/core/v1/pods/{{$object.metadata.namespace}}/{{$object.metadata.name}}?tab=logs&container={{name}}" }
   tabs:
     - id: metrics
       label: Metrics
@@ -176,6 +246,26 @@ spec:
       colSpan: 12
       search: true
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{object.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
+    # Its conditions that say something is wrong, each only while it is: last, so the pods stay in place as it comes and goes.
+    - id: problems
+      type: detail
+      title: Problems
+      colSpan: 12
+      source: "{{object}}"
+      hideWhenEmpty: true
+      fields:
+        - header: Not available
+          cases:
+            - { when: [{ path: "status.conditions[type=Available].status", op: eq, value: "False" }], value: "{{status.conditions[type=Available].message ?? status.conditions[type=Available].reason ?? 'Not available'}}" }
+          hideWhenEmpty: true
+        - header: Not progressing
+          cases:
+            - { when: [{ path: "status.conditions[type=Progressing].status", op: eq, value: "False" }], value: "{{status.conditions[type=Progressing].message ?? status.conditions[type=Progressing].reason ?? 'Not progressing'}}" }
+          hideWhenEmpty: true
+        - header: Pods not created
+          cases:
+            - { when: [{ path: "status.conditions[type=ReplicaFailure].status", op: eq, value: "True" }], value: "{{status.conditions[type=ReplicaFailure].message ?? status.conditions[type=ReplicaFailure].reason ?? 'Pods not created'}}" }
+          hideWhenEmpty: true
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
@@ -1096,6 +1186,34 @@ spec:
         version: v1
         resource: pods
         where: [{ path: spec.nodeName, op: eq, value: "{{object.metadata.name}}" }]
+    # Its conditions that say something is wrong, each only while it is: last, so the pods stay in place as it comes and goes.
+    - id: problems
+      type: detail
+      title: Problems
+      colSpan: 12
+      source: "{{object}}"
+      hideWhenEmpty: true
+      fields:
+        - header: Not ready
+          cases:
+            - { when: [{ path: "status.conditions[type=Ready].status", op: in, value: ["False", Unknown] }], value: "{{status.conditions[type=Ready].message ?? status.conditions[type=Ready].reason ?? 'Not ready'}}" }
+          hideWhenEmpty: true
+        - header: Memory pressure
+          cases:
+            - { when: [{ path: "status.conditions[type=MemoryPressure].status", op: eq, value: "True" }], value: "{{status.conditions[type=MemoryPressure].message ?? status.conditions[type=MemoryPressure].reason ?? 'Memory pressure'}}" }
+          hideWhenEmpty: true
+        - header: Disk pressure
+          cases:
+            - { when: [{ path: "status.conditions[type=DiskPressure].status", op: eq, value: "True" }], value: "{{status.conditions[type=DiskPressure].message ?? status.conditions[type=DiskPressure].reason ?? 'Disk pressure'}}" }
+          hideWhenEmpty: true
+        - header: PID pressure
+          cases:
+            - { when: [{ path: "status.conditions[type=PIDPressure].status", op: eq, value: "True" }], value: "{{status.conditions[type=PIDPressure].message ?? status.conditions[type=PIDPressure].reason ?? 'PID pressure'}}" }
+          hideWhenEmpty: true
+        - header: Network unavailable
+          cases:
+            - { when: [{ path: "status.conditions[type=NetworkUnavailable].status", op: eq, value: "True" }], value: "{{status.conditions[type=NetworkUnavailable].message ?? status.conditions[type=NetworkUnavailable].reason ?? 'Network unavailable'}}" }
+          hideWhenEmpty: true
   extraColumns:
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }

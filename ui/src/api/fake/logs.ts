@@ -20,7 +20,8 @@ const LEVELS = ["info", "info", "info", "info", "debug", "warn"]
 /** Plausible log lines for a pod's container, derived from its image. `reconciled` is what Flux's and Argo CD's controllers and Velero's server there write about. */
 export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObject[] = [], tail = 1000): string[] {
   const r = rng(`${pod.metadata.uid}/${container}`)
-  const c = pod.spec.containers.find((x: { name: string }) => x.name === container) ?? pod.spec.containers[0]
+  const init = pod.spec.initContainers?.find((x: { name: string }) => x.name === container)
+  const c = init ?? pod.spec.containers.find((x: { name: string }) => x.name === container) ?? pod.spec.containers[0]
   const image: string = c?.image ?? ""
   const waiting = pod.status?.containerStatuses?.find((s: { name: string }) => s.name === container)?.state?.waiting?.reason
   const lines: string[] = []
@@ -33,6 +34,8 @@ export function fakeLogs(pod: K8sObject, container: string, reconciled: K8sObjec
 
   if (pod.metadata.labels?.["tekton.dev/taskRun"]) return stepLogs(pod, container)
   if (isStepPod(pod)) return argoStepLogs(pod, container)
+  // One that only copies files and ends, as an agent's does, says nothing.
+  if (init && init.restartPolicy !== "Always") return []
   if (waiting === "ImagePullBackOff" || waiting === "ContainerCreating") return []
   if (waiting === "CrashLoopBackOff") {
     const why = isCollectorImage(image) && collectorCrashLines(pod, reconciled, ts(0))

@@ -191,6 +191,19 @@ export function makePod(
   return pod
 }
 
+/** The statuses of a started pod's init containers: done, but for its sidecars, which run on. */
+export function initContainerStatuses(pod: K8sObject) {
+  const at = pod.metadata.creationTimestamp!
+  return pod.spec.initContainers?.map((c: { name: string; image: string; restartPolicy?: string }) => ({
+    name: c.name,
+    image: c.image,
+    ready: true,
+    started: c.restartPolicy === "Always",
+    restartCount: 0,
+    state: c.restartPolicy === "Always" ? { running: { startedAt: at } } : { terminated: { exitCode: 0, reason: "Completed", startedAt: at, finishedAt: at } },
+  }))
+}
+
 export function setPodState(r: Rng, pod: K8sObject, state: PodState) {
   const started = pod.metadata.creationTimestamp!
   const containers: { name: string; image: string }[] = pod.spec.containers
@@ -201,7 +214,7 @@ export function setPodState(r: Rng, pod: K8sObject, state: PodState) {
     lastTransitionTime: started,
     ...extra,
   })
-  const base = { hostIP: pod.spec.nodeName ? `10.128.0.${r.int(2, 60)}` : undefined, startTime: started, qosClass: "Burstable" }
+  const base = { hostIP: pod.spec.nodeName ? `10.128.0.${r.int(2, 60)}` : undefined, startTime: started, qosClass: "Burstable", ...(pod.spec.initContainers ? { initContainerStatuses: initContainerStatuses(pod) } : {}) }
   switch (state) {
     case "Running":
       pod.status = {

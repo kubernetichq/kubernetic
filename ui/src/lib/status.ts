@@ -96,6 +96,8 @@ const CRITICAL = new Set([
   "nodeclassnotready", "nodeclassnotfound", "nodeclassterminating", "nodepoolvalidationfailed", "aminotfound", "unsupportedalias",
   "subnetsnotfound", "securitygroupsnotfound", "launchfailed", "multiplenodesfound",
   "failed", "crashloopbackoff", "error", "degraded", "notready", "false", "unreachable", "imagepullbackoff",
+  // A container the kubelet can't create or start
+  "createcontainererror", "runcontainererror", "invalidimagename", "errimageneverpull", "starterror", "containercannotrun",
   "errimagepull", "lost", "oomkilled", "unavailable", "expired", "forbidden",
   // Flux reasons
   "buildfailed", "reconciliationfailed", "healthcheckfailed", "artifactfailed", "installfailed", "upgradefailed",

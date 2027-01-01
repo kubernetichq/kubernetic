@@ -1194,9 +1194,10 @@ export interface ViewSpec {
   /** Fields shown on the Overview tab of the detail page. */
   summary?: Column[]
   /**
-   * Widgets on the Overview tab, under the summary and before the
-   * conditions, binding to the object as `{{object}}` as a tab's do (a
-   * Namespace's pods, a Node's).
+   * Widgets on the Overview tab, under the summary, binding to the object
+   * as `{{object}}` as a tab's do (a Namespace's pods, a Node's). Its
+   * conditions are on the Metadata tab: one that says why it doesn't work
+   * is shown here (a Pod's, that no node takes).
    */
   overview?: Widget[]
   /** Extra tabs on the detail page, placed before Overview; the first one opens by default. */

@@ -113,6 +113,8 @@ const DETAIL = "/r/:cluster/:group/:version/:resource/:namespace/:name"
 export const MetricsDeployment: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/apps/v1/deployments/storefront/storefront-web?tab=view:metrics" } }
 /** What Trivy Operator reports of a Deployment (its current ReplicaSet's reports), where its cluster runs it. */
 export const SecurityDeployment: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/apps/v1/deployments/payments/payments-worker?tab=view:security" } }
+/** A pod that keeps crashing: its containers say which, how it last ended and where its logs are. */
+export const CrashingPod: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/staging-eu-west-1/core/v1/pods/payments/payments-worker-mtm2hg2sdz-j7jqn" } }
 /** A pod's, by container, against the pod's requests and limits. */
 export const MetricsPod: Story = { render: () => <ResourceDetailPage />, parameters: { routePath: DETAIL, route: "/r/prod-eu-west-1/core/v1/pods/storefront/storefront-web-cbhp24b998-88dhj?tab=view:metrics" } }
 /** A Velero schedule's: how long since its last good backup, how they ended, took and weighed, what they held, and the snapshots they took. */

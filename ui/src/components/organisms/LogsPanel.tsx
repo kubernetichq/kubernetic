@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useSearchParams } from "react-router"
 import { useLogs, usePodsLogs } from "@/api/hooks"
 import { MAX_LOG_LINES } from "@/api/watch"
 import type { K8sObject, ObjectRef } from "@/api/types"
@@ -6,12 +7,17 @@ import { EmptyState } from "@/components/atoms/EmptyState"
 import { ErrorState } from "@/components/molecules/ErrorState"
 import { LogViewer, type LogLine } from "@/components/molecules/LogViewer"
 import { SelectField } from "@/components/molecules/SelectField"
-import { containersOf, hasFailed, podRef, startContainer, waitingOf, type PodSets } from "./usePodSets"
+import { containersOf, hasFailed, initContainersOf, podRef, startContainer, waitingOf, type PodSets } from "./usePodSets"
 
-/** Logs of one container of a pod, followed while open, filling the screen below. */
+/**
+ * Logs of one container of a pod, followed while open, filling the screen below.
+ * It opens on the one the URL names (`?container=`, as the Containers card links to), if the pod has it.
+ */
 export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }) {
-  const containers = containersOf(pod)
-  const [container, setContainer] = useState(() => startContainer([pod]) ?? containers[0])
+  const own = containersOf(pod)
+  const containers = [...own, ...initContainersOf(pod)]
+  const linked = useSearchParams()[0].get("container")
+  const [container, setContainer] = useState(() => (linked && containers.includes(linked) ? linked : (startContainer([pod]) ?? containers[0])))
   const logs = useLogs(objRef, container)
   const waiting = waitingOf(pod, container)
   if (logs.isError) return <ErrorState error={logs.error} />
@@ -20,7 +26,7 @@ export function LogsPanel({ objRef, pod }: { objRef: ObjectRef; pod: K8sObject }
       fill
       title={`${pod.metadata.name} › ${container}`}
       source={container}
-      toolbar={<SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: c }))} onChange={setContainer} className="w-64" />}
+      toolbar={<SelectField label="Container" value={container} options={containers.map((c) => ({ value: c, label: own.includes(c) ? c : `${c} (init)` }))} onChange={setContainer} className="w-64" />}
       lines={logs.data}
       loading={logs.isPending}
       emptyText={waiting ? `Container is ${waiting.reason}: no logs yet.` : "No logs yet."}
