@@ -1434,7 +1434,7 @@ spec:
     - { header: Display name, path: spec.displayName }
     - { header: Description, path: spec.description }
     - { header: Order, path: spec.order }
-    - { header: Cluster explorer, template: "{{spec.explore ?? false}}", format: status, intents: { "true": good, "false": neutral } }
+    - { header: Cluster explorer, template: "{{spec.explore ?? false}}", format: boolean }
   tabs:
     - id: sidebar
       label: Sidebar
@@ -1501,12 +1501,14 @@ spec:
       query: { cluster: "{{object.$cluster}}", namespace: "{{object.metadata.namespace}}", labelSelector: "{{widgets.jobs.selectedRow.spec.selector.matchLabels}}", group: "", version: v1, resource: pods }
   actions:
     - name: suspend
+      toggles: Suspend
       key: "z"
       label: Suspend
       icon: pause
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      toggles: Suspend
       key: "z"
       label: Resume
       icon: play

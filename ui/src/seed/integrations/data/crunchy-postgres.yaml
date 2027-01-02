@@ -153,7 +153,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Type, path: 'metadata.labels["postgres-operator.crunchydata.com/pgbackrest-cronjob"]' }
         - { header: Schedule, path: spec.schedule, format: mono }
-        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+        - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
         - { header: Last run, path: status.lastScheduleTime, format: age }
     - { id: upgrades-heading, type: markdown, colSpan: 12, content: "### Upgrades and pgAdmin\nA PGUpgrade moves a cluster to a new major version once the cluster names it in its `allow-upgrade` annotation and is shut down. pgAdmin serves the clusters its server groups select." }
     - id: upgrades
@@ -192,7 +192,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Ready while every instance is, Shutdown while it is shut down on purpose.", path: $status, format: status }
-    - { header: Ready, description: "Instances ready, of those its first instance set wants.", template: "{{status.instances[0].readyReplicas ?? 0}}/{{spec.instances[0].replicas ?? 1}}", align: right }
+    - { header: Ready, description: "Instances ready, of those its first instance set wants.", template: "{{status.instances[0].readyReplicas ?? 0}}/{{spec.instances[0].replicas ?? 1}}", format: ratio }
     - { header: Version, description: "The PostgreSQL major version.", path: spec.postgresVersion, align: right }
     - { header: Storage, description: "The data volume size of each instance.", path: "spec.instances[0].dataVolumeClaimSpec.resources.requests.storage" }
     - { header: pgBouncer, description: "Connection poolers ready, of those it wants.", template: "{{status.proxy.pgBouncer.readyReplicas ?? 0}}/{{spec.proxy.pgBouncer.replicas ?? 0}}", align: right, priority: 1 }
@@ -215,7 +215,7 @@ spec:
     - { header: Full backups, path: "spec.backups.pgbackrest.repos[0].schedules.full", format: mono }
     - { header: Differential backups, path: "spec.backups.pgbackrest.repos[0].schedules.differential", format: mono }
     - { header: Retention, template: '{{spec.backups.pgbackrest.global["repo1-retention-full"]}} full backups' }
-    - { header: Manual backup, path: status.pgbackrest.manualBackup.finished, format: status, intents: { "true": good, "false": info } }
+    - { header: Manual backup, cases: [{ when: [{ path: status.pgbackrest.manualBackup.finished, op: eq, value: "true" }], value: Finished }, { when: [{ path: status.pgbackrest.manualBackup.finished, op: eq, value: "false" }], value: Running }], format: status, intents: { Finished: good, Running: info } }
   tabs:
     # Postgres' own figures come from PGO's exporter (pgMonitor's ccp_* queries),
     # on when `monitoring.pgmonitor.exporter` is set. Instances by their
@@ -562,7 +562,7 @@ spec:
             - { header: Name, path: metadata.name, format: link, link: $detail }
             - { header: Type, path: 'metadata.labels["postgres-operator.crunchydata.com/pgbackrest-cronjob"]' }
             - { header: Schedule, path: spec.schedule, format: mono }
-            - { header: Suspended, template: "{{spec.suspend ?? false}}", format: status, intents: { "true": warning, "false": neutral } }
+            - { header: Suspended, template: "{{spec.suspend ?? false}}", format: boolean }
             - { header: Last run, path: status.lastScheduleTime, format: age }
     - id: upgrades
       label: Upgrades

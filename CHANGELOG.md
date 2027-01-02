@@ -8,13 +8,16 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
 
 ### Added
 
-- **Tables show what is ready at a glance.** Ready is a box for each container or
-  replica, filled for those ready and hollow for those not, in the color of the
-  status (over ten, a bar). Hovering a pod's names each container and what it
-  is doing. Sorting by Ready puts the least ready first. How long ago a pod last
-  restarted counts on. Yes and no are marks, and zeros and empty
-  values are dimmed. A View's or a Page's columns can be shown the same ways, in
-  the Studio too.
+- **Tables show what is ready at a glance.** Ready is a box for each container
+  or replica, filled for those ready and hollow for those not, in the color of
+  the status (over ten, a bar). Hovering a pod's names each container and what
+  it is doing. Sorting by Ready puts the least ready first. DaemonSets and
+  ReplicaSets have it too, in place of their counts, which the columns menu
+  turns back on. How long ago a pod last restarted counts on. A condition says
+  `Ready` or `NotReady`, not True or False; yes and no are checkboxes (click a
+  CronJob's Suspend to suspend or resume it), and zeros and empty values are
+  dimmed. A View's or a Page's columns can be shown the same ways, in the Studio
+  too.
 - **See why from the status.** Hovering a status that isn't well says why, in a
   table and on an object's page: a container's error and last exit code, what
   keeps a pod from being scheduled, the message of the condition behind it, or

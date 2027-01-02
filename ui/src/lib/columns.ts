@@ -1,5 +1,6 @@
 import type { Column, View } from "@/api/idp"
 import type { PrinterColumn, ResourceType, TableColumn } from "@/api/types"
+import { stateOf } from "./stateWord"
 
 /** Converts a kubectl JSONPath (`.status.conditions[?(@.type=="Ready")].status`) to our path syntax. */
 export function jsonPathToPath(jsonPath: string): string {
@@ -21,6 +22,8 @@ function printerColumn(c: PrinterColumn): Column {
   // An optional "Status" is a condition's message, not a state.
   // A count of what is ready is a number, not a status.
   const statusy = !c.priority && c.type !== "integer" && c.type !== "number" && /status|ready|phase|health|sync/i.test(c.name)
+  // A condition's own status is a state where its name says one (Programmed), else a yes or no (Paused).
+  if (c.type === "string" && /^status\.conditions\[type=[^\]]+\]\.status$/.test(path)) return { header: c.name, path, format: statusy || stateOf(c.name) ? "status" : "boolean", ...priority }
   if (c.type === "boolean" && !statusy) return { header: c.name, path, format: "boolean", ...priority }
   return { header: c.name, path, format: statusy ? "status" : c.type === "integer" || c.type === "number" ? "number" : "text", ...priority }
 }
@@ -40,6 +43,24 @@ function tableColumn(c: TableColumn): Column {
   return col
 }
 
+/**
+ * Ready and Desired printed as two counts (a DaemonSet's, a ReplicaSet's) as
+ * one Ready of the two, drawn as where the server prints `2/3`. The counts it
+ * is made of, and Current, are left to the viewer to turn on.
+ */
+function readyOfDesired(cols: Column[], counts: Set<string>): Column[] {
+  const find = (name: string) => cols.find((c) => c.header.toLowerCase() === name && counts.has(c.header) && !c.priority)
+  const ready = find("ready")
+  const desired = find("desired")
+  if (!ready || !desired) return cols
+  const boxes: Column = { header: ready.header, template: `{{${ready.path} ?? 0}}/{{${desired.path} ?? 0}}`, format: "ratio" }
+  if (ready.description) boxes.description = ready.description
+  const current = find("current")
+  return [boxes, ...cols.filter((c) => c !== ready).map((c) => (c === desired || c === current ? { ...c, priority: 1 } : c))]
+}
+
+const isCount = (c: { type: string }) => c.type === "integer" || c.type === "number"
+
 const AGE: Column = { header: "Age", path: "metadata.creationTimestamp", format: "age" }
 const isAge = (c: Column) => c === AGE
 
@@ -54,9 +75,11 @@ export function defaultColumns(type: ResourceType | undefined, opts: { showClust
   const cols: Column[] = [{ header: "Name", path: "metadata.name", format: "link", link: "$detail" }]
   if (opts.showCluster) cols.push({ header: "Cluster", path: "$cluster", format: "cluster" })
   if (type?.namespaced !== false) cols.push({ header: "Namespace", path: "metadata.namespace", format: "namespace" })
-  const own = type?.printerColumns?.length
+  const counts = new Set([...(type?.printerColumns ?? []), ...(opts.table ?? [])].filter(isCount).map((c) => c.name))
+  const printed = type?.printerColumns?.length
     ? type.printerColumns.map((c) => (c.jsonPath === ".metadata.creationTimestamp" ? AGE : printerColumn(c)))
     : (opts.table ?? []).filter((c) => c.format !== "name" && c.name !== "Name").map((c) => (c.name === "Age" ? AGE : tableColumn(c)))
+  const own = readyOfDesired(printed, counts)
   if (!own.some((c) => !c.priority && !isAge(c))) cols.push({ header: "Status", path: "$status", format: "status" })
   cols.push(...own)
   // One it prints itself may count from something else (an Argo Workflow's, from when it started).

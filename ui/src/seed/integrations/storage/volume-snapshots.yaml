@@ -179,12 +179,12 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Driver, description: "The CSI driver that takes its snapshots: only volumes of that driver's can be snapshotted with it.", path: driver, format: mono }
     - { header: Deletion, description: "Delete removes a snapshot from the storage with its VolumeSnapshot; Retain keeps it there.", path: deletionPolicy }
-    - { header: Default, description: "What a VolumeSnapshot naming no class is taken with, for its driver.", path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]' }
+    - { header: Default, description: "What a VolumeSnapshot naming no class is taken with, for its driver.", path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]', format: boolean }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Driver, path: driver, format: mono }
     - { header: Deletion policy, path: deletionPolicy }
-    - { header: Default, path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]' }
+    - { header: Default, path: 'metadata.annotations["snapshot.storage.kubernetes.io/is-default-class"]', format: boolean }
     - { header: Parameters, description: "What the driver is told for each snapshot.", path: parameters, format: labels }
   tabs:
     - id: snapshots

@@ -20,6 +20,7 @@ import { pathValues, quantityOf } from "@/lib/quantity"
 import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
 import { ratioOf } from "@/lib/ratio"
 import { paths } from "@/lib/routing"
+import { stateWord } from "@/lib/stateWord"
 import { intentOf } from "@/lib/status"
 import { hasTemplate, renderLink, renderString } from "@/lib/template"
 import { cn } from "@/lib/utils"
@@ -81,6 +82,13 @@ export function columnText(column: Column, obj: unknown): string {
   // A `[*]` path yields a hole for each item without the field: all holes is no value.
   const v = Array.isArray(value) && value.every((x) => x === undefined || x === null || x === "") ? undefined : value
   return v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v)
+}
+
+/** A value of a column as its cell says it: a True under Ready is `Ready`, a yes or no `Yes` or `No`. What is ticked to filter by reads so too. */
+export function valueText(column: Column, value: string): string {
+  if (column.format === "status") return stateWord(column.header, value) ?? value
+  if (column.format === "boolean") return /^true$/i.test(value) ? "Yes" : /^false$/i.test(value) ? "No" : value
+  return value
 }
 
 /** Where a row's object opens: its own page, unless the table says otherwise (a Page drilling in). */
@@ -248,8 +256,8 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       // A CRD's "Ready" may print how many are, not whether it is.
       if (!column.ref && ratioOf(value)) return <RatioCell column={column} obj={obj} type={type} text={String(value)} />
       if (column.ref && !empty) return <StatusLink column={column} obj={obj} at={owner ?? (obj as ClusterObject)} value={String(value)} />
-      if (empty || column.cases || column.template) return <StatusBadge value={empty ? undefined : String(value)} intents={column.intents} />
-      return <ObjectStatus value={String(value)} intents={column.intents} obj={obj} objRef={type && refOfRow(obj as ClusterObject, type)} path={column.path} />
+      if (empty || column.cases || column.template) return <StatusBadge value={empty ? undefined : valueText(column, String(value))} intent={intentOf(value, column.intents)} />
+      return <ObjectStatus value={String(value)} label={valueText(column, String(value))} intents={column.intents} obj={obj} objRef={type && refOfRow(obj as ClusterObject, type)} path={column.path} />
     case "duration":
       return empty ? <span className="text-muted-foreground">-</span> : <span className="tabular-nums whitespace-nowrap">{formatDuration(Number(value) * 1000)}</span>
     case "cron":

@@ -502,7 +502,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Available, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas ?? 1}}", align: right }
     - { header: Up-to-date, path: status.upToDateReplicas, align: right }
-    - { header: Etcd, description: "Whether every member of its etcd is healthy.", path: "status.conditions[type=EtcdClusterHealthy].status", format: status }
+    - { header: Etcd healthy, description: "Whether every member of its etcd is healthy.", path: "status.conditions[type=EtcdClusterHealthy].status", format: status }
     - { header: Version, path: spec.version }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -516,7 +516,7 @@ spec:
     - { header: Version, path: spec.version, format: mono }
     - { header: Etcd healthy, path: "status.conditions[type=EtcdClusterHealthy].status", format: status }
     - { header: Components healthy, description: "Its API servers, controller managers and schedulers.", path: "status.conditions[type=ControlPlaneComponentsHealthy].status", format: status }
-    - { header: Certificates, path: "status.conditions[type=CertificatesAvailable].status", format: status }
+    - { header: Certificates available, path: "status.conditions[type=CertificatesAvailable].status", format: status }
     - { header: Machine template, path: spec.machineTemplate.spec.infrastructureRef.name, format: link, ref: spec.machineTemplate.spec.infrastructureRef }
     - { header: Rolled out by hand, path: spec.rollout.after, format: age, hideWhenEmpty: true }
   overview:

@@ -894,10 +894,17 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   (`{{start}}/{{end}}`), `cron` (in words on hover) and `nextRun` (none while
   the object is paused or not valid); a form's cron field says
   `format: cron`, never a pattern of its own.
+  A `status` column whose value is True or False says the state its header
+  names (`lib/stateWord.ts`: Ready, NotReady; `Refs resolved` is Resolved),
+  so name such a header by its state; one whose False is nothing wrong
+  (Suspended, Default) is `format: boolean`: a checkbox, which is clicked
+  where actions say they turn it over (`toggles`, the column's header) and
+  then asks to run the one offered, as any action does. Ready and Desired printed as two
+  counts are one ratio (`readyOfDesired`).
   Printed cells get a format by their column's name or type (`tableColumn` in
   `lib/columns.ts`), never by the object's type: `x/y` is a `ratio` (boxes,
   coloured by the row's `$status`, alike for every type, the figure on hover),
-  Restarts a `countAge`, a boolean a mark. A cell that says how long ago
+  Restarts a `countAge`, a boolean a checkbox. A cell that says how long ago
   (`14 (2m ago)`) is as of when it was printed, which the backend says on
   those rows alone (`$printedAt`): count on from it, never read it as now.
   A status badge that isn't well says why on hover (`ObjectStatus`), in a

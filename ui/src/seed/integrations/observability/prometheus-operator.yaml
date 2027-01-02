@@ -69,7 +69,7 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+        - { header: Ready, template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
         - { header: Version, path: spec.version, format: mono }
         - { header: CPU, path: $usage.cpu, pods: "alertmanager={{metadata.name}}" }
         - { header: Memory, path: $usage.memory, pods: "alertmanager={{metadata.name}}" }
@@ -242,7 +242,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether the operator reconciled it and its replicas are available.", path: $status, format: status }
-    - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", align: right }
+    - { header: Ready, description: "Replicas available, of those it wants.", template: "{{status.availableReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
     - { header: Version, path: spec.version, format: mono }
     - { header: Retention, description: "How long it keeps samples.", path: spec.retention }
     - { header: Age, path: metadata.creationTimestamp, format: age }

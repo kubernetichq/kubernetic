@@ -1,6 +1,6 @@
 import { useQueries } from "@tanstack/react-query"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { promRangeOptions } from "@/api/hooks"
+import { promRangeOptions, useAccess } from "@/api/hooks"
 import { useClusters, useFleetDiscovery, useView, useWidgetList, type WidgetQuery } from "@/api/idpHooks"
 import { HUB_CLUSTER, LOCAL_MODE } from "@/api/idp"
 import type { Column, OrderBy, Where } from "@/api/idp"
@@ -35,10 +35,12 @@ import { fileName } from "@/lib/download"
 import { kubectlCommand } from "@/lib/tableExport"
 import { usageDescription, usageField, usageOf, type Usage } from "@/lib/usage"
 import { ratioFinished, ratioOf, ratioRank } from "@/lib/ratio"
+import { can } from "@/lib/access"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
-import { CellValue, columnText, columnValue, type ObjectHref } from "./CellValue"
+import { CellValue, columnText, columnValue, valueText, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
+import { ToggleCell } from "./ToggleCell"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
 import { readsNewest, useNewest, withoutNewest } from "./useNewest"
 import { usePodMetrics } from "./usePodMetrics"
@@ -240,7 +242,8 @@ export function ResourceTable({
       const options = columnFilterOptions(c, matched.map((o) => columnValue(c, o)), { selected })
       // Ticking back what was unticked is no change.
       const changed = selected.length !== initial.length || selected.some((v) => !initial.includes(v))
-      return options ? [{ id: c.header, label: c.header, options, selected, changed, matches: (o: ClusterObject) => matchesColumnFilter(columnValue(c, o), selected) }] : []
+      const format = (v: string) => valueText(c, v) || "None"
+      return options ? [{ id: c.header, label: c.header, options: options.map((o) => ({ ...o, label: format(o.value) })), format, selected, changed, matches: (o: ClusterObject) => matchesColumnFilter(columnValue(c, o), selected) }] : []
     })
     // Labels and annotations, whatever columns are shown: `$` keeps their ids apart from a column's header.
     const ofMetadata = (["labels", "annotations"] as const).flatMap((field) => {
@@ -326,6 +329,12 @@ export function ResourceTable({
   const usedFor = (c: Column, o: ClusterObject) =>
     usedOf.get(c)?.get(`${o.$cluster}\n${Object.values(c.used!.match).map((p) => String(getPath(o, p) ?? "")).join("\n")}`)
 
+  const namespaced = type?.namespaced ?? true
+  const access = useAccess()
+  // The actions this table offers that turn a yes or no column over.
+  const viewActions = view?.spec.actions
+  const togglesOf = (header: string) => (viewActions ?? []).filter((x) => x.toggles === header && (actions === "all" || (actions ?? []).includes(x.name)))
+
   const dataColumns = useMemo<DataColumn<ClusterObject>[]>(() => cols.map((c) => {
     // Its place among all the columns, so a sort survives showing or hiding another.
     const i = allCols.indexOf(c)
@@ -360,6 +369,11 @@ export function ResourceTable({
         const type = any ? { ...typeOfRow(query, discovery.data, o), cluster: o.$cluster } : query
         if (used !== undefined && total) return <UsedOfCell used={used} total={total} exact={String([columnValue(c, o)].flat().length > 1 ? total : columnValue(c, o))} />
         // Bold as beside a figure used, so the column reads alike either way.
+        const toggles = c.format === "boolean" ? togglesOf(c.header) : []
+        if (toggles.length && /^(true|false)$/i.test(columnText(c, o))) {
+          const target = { ...query, ...type, namespaced, cluster: o.$cluster }
+          if (can(access, "patch", { ...target, namespace: o.metadata.namespace })) return <ToggleCell header={c.header} value={columnValue(c, o)} obj={withoutNewest(o)} target={target} partial={partial} actions={toggles} />
+        }
         return c.used ? <span className="font-semibold"><CellValue column={c} obj={o} type={type} objectHref={objectHref} /></span> : <CellValue column={c} obj={o} type={type} objectHref={objectHref} />
       },
       sortLast: c.format === "ratio" || c.format === "status" ? (o: ClusterObject) => ratioFinished(columnValue(c, o), intentOf(displayStatus(o), c.intents)) : undefined,
@@ -374,12 +388,11 @@ export function ResourceTable({
     }
   }),
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  [cols, allCols, query, any && discovery.data, usage, metrics, usedOf, objectHref])
+  [cols, allCols, query, any && discovery.data, usage, metrics, usedOf, objectHref, viewActions, actions, access, namespaced, partial])
 
   const sortId = !ownOrder?.length && view?.spec.sort ? dataColumns.find((c) => c.header === view.spec.sort!.column)?.id : undefined
   const defaultSort: Sort | undefined = sortId === undefined ? undefined : { id: sortId, dir: view!.spec.sort!.descending ? -1 : 1 }
 
-  const namespaced = type?.namespaced ?? true
 
   // What the "…" exports (`TableMenu`): the rows listed, in their order, under the columns shown,
   // read when asked, so the menu doesn't render anew on every change to them.
@@ -532,7 +545,7 @@ export function ResourceTable({
         fill={fill}
         group={grouping}
         initialSearch={initialSearch}
-        searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => columnText(c, o))].join(" ") : undefined}
+        searchText={search ? (o) => [o.metadata.name, o.metadata.namespace, o.$cluster, ...cols.filter((c) => !usageField(c.path)).map((c) => valueText(c, columnText(c, o)))].join(" ") : undefined}
         selectedId={details ? (opened && rowKey(opened)) : selectedKey}
         onSelect={details ? select : selectable && onSelect ? (o, reason) => onSelect(o && withoutNewest(o), reason) : undefined}
         onRowsChange={rowsChanged}
