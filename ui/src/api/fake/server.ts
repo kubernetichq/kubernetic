@@ -4953,7 +4953,7 @@ export const fakeServer = {
       }
       // Unless none answered and one refused: an empty list would pass its 403 off as "there are none".
       if (forbidden && !Object.keys(resourceVersions).length && !errors.length) throw forbidden
-      items.sort((x, y) => (x.metadata.namespace ?? "").localeCompare(y.metadata.namespace ?? "") || x.metadata.name.localeCompare(y.metadata.name))
+      items.sort((x, y) => (x.metadata.namespace ?? "").localeCompare(y.metadata.namespace ?? "") || x.metadata.name.localeCompare(y.metadata.name) || x.$cluster.localeCompare(y.$cluster))
       return { items, columns, errors, resourceVersions }
     }),
 

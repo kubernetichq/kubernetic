@@ -1069,7 +1069,6 @@ metadata:
 spec:
   target: { group: notification.toolkit.fluxcd.io, resource: alerts }
   icon: bell
-  order: [{ path: spec.suspend, first: ["true"] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
@@ -1136,7 +1135,6 @@ metadata:
 spec:
   target: { group: notification.toolkit.fluxcd.io, resource: providers }
   icon: send
-  order: [{ path: spec.suspend, first: ["true"] }]
   columns:
     - { header: Name, path: metadata.name, format: link, link: $detail }
     - { header: Cluster, path: $cluster, format: cluster }
