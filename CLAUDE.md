@@ -907,9 +907,9 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   an object's own name is fainter, told by the object (`generateName`, its
   template's hash, an Argo step's ID), never by how the name looks. An object's Summary
   has the same.
-  A cell that changes while it is looked at flashes once (`useFlashes`): those
-  of the formats that say how an object is (`FLASHES`), and a row just
-  created; never what moves by itself (ages, usage), nor when many rows change
+  A row that changes while it is looked at flashes once, whole (`useFlashes`),
+  the changed cell fading to its new value: one of the formats that say how
+  an object is (`FLASHES`), or a row just created; never what moves by itself (ages, usage), nor when many rows change
   at once. It is the only motion in a table: nothing in one pulses or repeats.
   Printed cells get a format by their column's name or type (`tableColumn` in
   `lib/columns.ts`), never by the object's type: `x/y` is a `ratio` (boxes,

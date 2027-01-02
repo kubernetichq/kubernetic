@@ -420,7 +420,7 @@ html[data-page-box] [data-page-scroller]:focus {
 }
 
 /* Traffic along the topology graph's dashed edges, from the sender to what it sends to. */
-/* A table's cell that just changed (`useFlashes`): once, still again at the end. */
+/* A table's row that just changed (`useFlashes`): once, still again at the end. */
 @keyframes cell-flash {
   0%,
   100% {

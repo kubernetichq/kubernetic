@@ -40,7 +40,7 @@ export const Default: Story = {}
 export const Grouped: Story = {
   args: { keyboardNav: true, group: { id: "status", key: (r: Row) => r.status, label: (key: string) => <StatusBadge value={key} /> } },
 }
-/** Every two seconds a row's status or restarts change: that cell alone fades to its new value, lit once. */
+/** Every two seconds a row's status or restarts change: the row is lit once, as that cell fades to its new value. */
 export const Changing: Story = {
   render: function Changing(args) {
     const [live, setLive] = useState(() => rows.slice(0, 8))

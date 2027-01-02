@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef } from "react"
 
-/** What just changed of a row: these columns (by `id`), or all of it, which is new. */
+/** A row that just changed, which is lit whole, and what did: these columns (by `id`), or all of it, which is new. */
 export interface Flash {
   at: number
   columns?: ReadonlySet<string>
@@ -13,9 +13,9 @@ const MAX_ROWS = 8
 export const FLASH_MS = 1600
 
 /**
- * Tells a table which of its cells to flash once (`DataTable`'s `flashOf`):
- * those whose `value` is another than a moment ago, in rows that were there,
- * and rows that weren't, where `isNew` says so. Nothing is at first, nor as
+ * Tells a table which of its rows to flash once (`DataTable`'s `flashOf`):
+ * those a `value` of which is another than a moment ago, and those
+ * that weren't there, where `isNew` says so. Nothing is at first, nor as
  * `of`, what is listed, becomes another. A value that wasn't there before is
  * one that arrived, not a change. Rows that are the same object are skipped,
  * so a change in a long list costs that row alone.
