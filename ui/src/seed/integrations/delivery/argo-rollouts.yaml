@@ -180,7 +180,7 @@ spec:
     - { header: Strategy, description: "How a new version takes over: some of the pods at a time (canary), or all at once from beside the old one (blue-green).", cases: [{ when: [{ path: spec.strategy.canary, op: exists }], value: Canary }, { when: [{ path: spec.strategy.blueGreen, op: exists }], value: Blue-green }] }
     - { header: Step, description: "How many of its canary's steps are done.", cases: [{ when: [{ path: "spec.strategy.canary.steps[0]", op: exists }], value: "{{status.currentStepIndex ?? 0}}/{{spec.strategy.canary.steps.length}}" }], align: right }
     - { header: Weight, description: "The share of traffic its traffic router sends to the new version. None without a router: the pods share it.", cases: [{ when: [{ path: status.canary.weights, op: exists }], value: "{{status.canary.weights.canary.weight ?? 0}}%" }], align: right, priority: 1 }
-    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono, priority: 1 }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: image, priority: 1 }
     - { header: CPU, path: $usage.cpu }
     - { header: Memory, path: $usage.memory }
     - { header: Message, description: "Why it is paused or degraded.", path: status.message }
@@ -284,7 +284,7 @@ spec:
         - { header: Revision, path: 'metadata.annotations["rollout.argoproj.io/revision"]', align: right }
         - { header: Status, path: $status, format: status }
         - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
-        - { header: Image, path: "spec.template.spec.containers[*].image", format: mono }
+        - { header: Image, path: "spec.template.spec.containers[*].image", format: image }
         - { header: Age, path: metadata.creationTimestamp, format: age }
     - id: pods
       type: table

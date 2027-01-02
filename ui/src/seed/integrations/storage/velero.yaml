@@ -182,7 +182,7 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: image }
     - id: node-agents
       type: table
       title: Node agents
@@ -197,7 +197,7 @@ spec:
         - { header: Name, path: metadata.name, format: link, link: $detail }
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
-        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: mono }
+        - { header: Image, description: "Its tag is Velero's version.", path: $cells.Images, format: image }
 ---
 # Velero: backups of a cluster's objects and volumes, kept in object storage.
 # Its server only counts errors and warnings on an object: what they were is

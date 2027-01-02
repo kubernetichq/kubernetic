@@ -22,10 +22,12 @@ const BESIDE = 460
  * a value per line there, each as the cell shows it (its link) with its own
  * copy button. All of it shows beside the text, or beneath it where neither
  * side has the room; `beneath`: always there, and wider, for sentences.
+ * `shortened`: what shows is a short form of `text` (an image without its
+ * registry), so hovering says all of it even where nothing is cut.
  * It is 28rem wide at most, for a table's sake, whose columns are as wide as
  * their content; what gives it a width of its own sets `--text-max`.
  */
-export function TruncatedText({ text, className, children, items, beneath }: { text: string; className?: string; children?: ReactElement; items?: TruncatedItem[]; beneath?: boolean }) {
+export function TruncatedText({ text, className, children, items, beneath, shortened }: { text: string; className?: string; children?: ReactElement; items?: TruncatedItem[]; beneath?: boolean; shortened?: boolean }) {
   const ref = useRef<HTMLElement>(null)
   const [open, setOpen] = useState(false)
   const [below, setBelow] = useState(false)
@@ -38,7 +40,7 @@ export function TruncatedText({ text, className, children, items, beneath }: { t
       setBelow(beneath || Math.max(left, window.innerWidth - right) < BESIDE)
       setWithin(el.closest("[data-page-scroller], [data-panel-scroller]"))
     }
-    setOpen(next && !!el && el.scrollWidth > el.clientWidth)
+    setOpen(next && !!el && (!!shortened || el.scrollWidth > el.clientWidth))
   }
   const place = below ? ({ side: "bottom", align: "start", collisionPadding: 8, collisionBoundary: within } as const) : {}
   const width = below ? (beneath ? "max-w-[min(42rem,var(--radix-tooltip-content-available-width))]" : "max-w-[min(28rem,var(--radix-tooltip-content-available-width))]") : "max-w-md"

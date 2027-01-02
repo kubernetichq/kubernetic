@@ -196,7 +196,7 @@ spec:
     - { header: Version, description: "The PostgreSQL major version.", path: spec.postgresVersion, align: right }
     - { header: Storage, description: "The data volume size of each instance.", path: "spec.instances[0].dataVolumeClaimSpec.resources.requests.storage" }
     - { header: pgBouncer, description: "Connection poolers ready, of those it wants.", template: "{{status.proxy.pgBouncer.readyReplicas ?? 0}}/{{spec.proxy.pgBouncer.replicas ?? 0}}", align: right, priority: 1 }
-    - { header: Image, description: "The PostgreSQL image.", path: spec.image, format: mono, priority: 1 }
+    - { header: Image, description: "The PostgreSQL image.", path: spec.image, format: image, priority: 1 }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   extraColumns:
     - { header: CPU, path: $usage.cpu, pods: "postgres-operator.crunchydata.com/cluster={{metadata.name}},postgres-operator.crunchydata.com/data=postgres" }
@@ -687,7 +687,7 @@ spec:
     - { header: Cluster, path: $cluster, format: cluster }
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Server groups, path: "spec.serverGroups[0].name" }
-    - { header: Image, path: spec.image, format: mono, priority: 1 }
+    - { header: Image, path: spec.image, format: image, priority: 1 }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
     - { header: Server groups, path: "spec.serverGroups[0].name" }

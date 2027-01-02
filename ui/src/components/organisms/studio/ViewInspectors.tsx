@@ -78,6 +78,8 @@ const FORMATS: { value: ColumnFormat; label: string }[] = [
   { value: "nextRun", label: "Next run of a cron expression" },
   { value: "ratio", label: "Ready of wanted (2/3)" },
   { value: "countAge", label: "Count and when (14 (2m ago))" },
+  { value: "image", label: "Image (name:tag)" },
+  { value: "revision", label: "Revision (main · 3f2a91c)" },
   { value: "boolean", label: "Yes or no" },
 ]
 

@@ -10,7 +10,7 @@ import { compareBy } from "@/lib/order"
 import { getPath } from "@/lib/path"
 import { matchesWhere } from "@/lib/where"
 import { useDiscovery } from "@/api/hooks"
-import { CellValue, columnText } from "../CellValue"
+import { CellValue, columnText, shownText } from "../CellValue"
 import { useBound } from "./pageState"
 import { WidgetFrame } from "./WidgetFrame"
 
@@ -65,7 +65,7 @@ function ItemsTable({ owner, items, where, order, current, fields, search }: { o
     header: f.header,
     align: f.align,
     cell: (row) => <CellValue column={f} obj={row} owner={owner} />,
-    sortValue: (row) => columnText(f, row),
+    sortValue: (row) => shownText(f, columnText(f, row)),
   }))
   return <DataTable rows={rows} columns={columns} getRowId={(row) => ids.get(row) ?? ""} pageSize={10} searchText={search ? (row) => fields.map((f) => columnText(f, row)).join(" ") : undefined} empty={<EmptyState icon="circle-help" title="None" description="The list is empty." />} />
 }

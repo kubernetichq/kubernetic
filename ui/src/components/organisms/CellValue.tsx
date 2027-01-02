@@ -1,4 +1,4 @@
-import { Fragment } from "react"
+import { Fragment, type ReactNode } from "react"
 import { Link } from "react-router"
 import { HUB_CLUSTER, LOCAL_MODE, type Column } from "@/api/idp"
 import { useDiscovery } from "@/api/hooks"
@@ -20,6 +20,7 @@ import { pathValues, quantityOf } from "@/lib/quantity"
 import { refAt, resolveReference, type ObjectReference } from "@/lib/reference"
 import { ratioOf } from "@/lib/ratio"
 import { paths } from "@/lib/routing"
+import { shortImage, shortRevision, splitName } from "@/lib/shortText"
 import { stateWord } from "@/lib/stateWord"
 import { intentOf } from "@/lib/status"
 import { hasTemplate, renderLink, renderString } from "@/lib/template"
@@ -91,6 +92,29 @@ export function valueText(column: Column, value: string): string {
   return value
 }
 
+/** The values of an `image` or a `revision` cell: a list's, or those the API server prints in one (`a,b`). */
+const shortItems = (text: string) => text.split(",").map((t) => t.trim()).filter(Boolean)
+
+/** What an `image` or a `revision` column shows of its text, which is what it sorts by; any other's is as it is. */
+export function shownText(column: Column, text: string): string {
+  const short = column.format === "image" ? shortImage : column.format === "revision" ? shortRevision : undefined
+  return short ? shortItems(text).map(short).join(", ") : text
+}
+
+/** An image or a revision, by its short form; all of it on hover, each of several. */
+function ShortCell({ column, text }: { column: Column; text: string }) {
+  const items = shortItems(text)
+  const shown = shownText(column, text)
+  if (!items.length) return <span className="text-muted-foreground">-</span>
+  return (
+    <span className="inline-flex max-w-full align-baseline">
+      <TruncatedText text={text} shortened={shown !== text} items={items.length > 1 ? items.map((v) => ({ text: v, content: <span className="font-mono">{v}</span> })) : undefined} className={cn("min-w-0 font-mono text-xs", quiet(text))}>
+        <span>{shown}</span>
+      </TruncatedText>
+    </span>
+  )
+}
+
 /** Where a row's object opens: its own page, unless the table says otherwise (a Page drilling in). */
 export type ObjectHref = (obj: ClusterObject) => string
 
@@ -105,17 +129,17 @@ export function columnHref(column: Column, obj: ClusterObject, type: TypeRef | u
 }
 
 /** `text` opening `href`: a URL in a new tab, a portal path through the router. */
-function linkTo(href: string, text: string) {
+function linkTo(href: string, text: string, content: ReactNode = text) {
   if (/^https?:/.test(href)) {
     return (
       <a href={href} target="_blank" rel="noreferrer" className="font-medium text-primary hover:underline">
-        {text}
+        {content}
       </a>
     )
   }
   return (
     <Link to={href} className="font-medium text-foreground underline-offset-4 hover:text-primary hover:underline">
-      {text}
+      {content}
     </Link>
   )
 }
@@ -147,6 +171,18 @@ function StatusLink({ column, obj, at, value }: { column: Column; obj: K8sObject
     <Link to={paths.object(ref)} title={`Open ${ref.name}`} className="inline-flex max-w-full rounded-full align-middle ring-foreground/25 hover:ring-1 focus-visible:ring-2">
       {badge}
     </Link>
+  )
+}
+
+/** An object's own name, what was generated on its end fainter: `payments-api`-7gvx8jt9rp-dbjf5. */
+function objectName(obj: K8sObject): ReactNode {
+  const [given, generated] = splitName(obj)
+  if (!generated) return given
+  return (
+    <>
+      {given}
+      <span className="opacity-55">{generated}</span>
+    </>
   )
 }
 
@@ -295,7 +331,7 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       }
       const text = String(value)
       const href = columnHref(column, obj as ClusterObject, type, objectHref, value)
-      return href ? <TruncatedText text={text}>{linkTo(href, text)}</TruncatedText> : <TruncatedText text={text} />
+      return href ? <TruncatedText text={text}>{linkTo(href, text, column.path === "metadata.name" && typeof value === "string" ? objectName(obj) : text)}</TruncatedText> : <TruncatedText text={text} />
     }
     case "bytes":
     case "cpu":
@@ -307,6 +343,9 @@ export function CellValue({ column, obj, type, objectHref, owner }: { column: Co
       if (column.format === "number") return empty || typeof q === "object" ? <span className="text-muted-foreground">-</span> : <TruncatedText text={String(q)} className={quiet(String(q))} />
       return q === undefined || q === null || q === "" || typeof q === "object" ? <span className="text-muted-foreground">-</span> : <Quantity value={q as string | number} unit={column.format} />
     }
+    case "image":
+    case "revision":
+      return <ShortCell column={column} text={(Array.isArray(value) ? value.filter((v) => v != null && v !== "") : empty ? [] : [value]).join(",")} />
     case "mono": {
       const list = Array.isArray(value) ? value.filter((v) => v != null && v !== "").map(String) : undefined
       const text = list ? list.join(", ") : empty ? "" : String(value)

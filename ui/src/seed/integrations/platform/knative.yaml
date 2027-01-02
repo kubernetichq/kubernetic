@@ -170,7 +170,7 @@ spec:
     - { header: LatestReady, description: "The newest revision that came up. While it isn't the one last created, that one is starting or has failed.", path: status.latestReadyRevisionName, format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
     - { header: Traffic to, description: "The revisions its requests go to.", path: "status.traffic[*].revisionName", format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
     - { header: Traffic %, description: "The share of its requests each of those gets, in the same order. One at 0 is kept for its tag, which has a URL of its own.", path: "status.traffic[*].percent" }
-    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono, priority: 1 }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: image, priority: 1 }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: URL, path: status.url, format: link, link: "{{$value}}" }
@@ -313,7 +313,7 @@ spec:
     - { header: Routing, description: "Active while a route sends to it, by its share or a tag, and for the newest. In reserve, it is only kept to go back to.", path: 'metadata.labels["serving.knative.dev/routingState"]', format: status, intents: { active: good, reserve: neutral, pending: info } }
     - { header: CPU, path: $usage.cpu, pods: "serving.knative.dev/revision={{metadata.name}}" }
     - { header: Memory, path: $usage.memory, pods: "serving.knative.dev/revision={{metadata.name}}" }
-    - { header: Image, path: "spec.containers[*].image", format: mono, priority: 1 }
+    - { header: Image, path: "spec.containers[*].image", format: image, priority: 1 }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Service, path: 'metadata.labels["serving.knative.dev/service"]', format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/services/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }

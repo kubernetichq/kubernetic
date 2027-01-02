@@ -373,7 +373,7 @@ spec:
     pods: "olm.catalogSource={{object.metadata.name}}"
   extraColumns:
     - { header: Status, description: "READY once OLM is connected to the pod that serves it.", path: $status, format: status }
-    - { header: Image, path: spec.image, format: mono, priority: 1 }
+    - { header: Image, path: spec.image, format: image, priority: 1 }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Why, path: status.message, hideWhenEmpty: true }

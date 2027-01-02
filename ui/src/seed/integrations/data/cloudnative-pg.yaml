@@ -99,7 +99,7 @@ spec:
         - { header: Status, path: $status, format: status }
         - { header: Ready, template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", format: ratio }
         - { header: Primary, path: status.currentPrimary, format: mono }
-        - { header: Image, path: spec.imageName, format: mono }
+        - { header: Image, path: spec.imageName, format: image }
         - { header: Storage, path: spec.storage.size }
         - { header: CPU, path: $usage.cpu, pods: "cnpg.io/cluster={{metadata.name}},cnpg.io/podRole=instance" }
         - { header: Memory, path: $usage.memory, pods: "cnpg.io/cluster={{metadata.name}},cnpg.io/podRole=instance" }
@@ -260,7 +260,7 @@ spec:
     - { header: Status, description: "The operator's view of the cluster: healthy, or what it is doing (failing over, upgrading, creating a replica…).", path: $status, format: status }
     - { header: Ready, description: "Postgres instances that are ready, of the instances it wants.", template: "{{status.readyInstances ?? 0}}/{{spec.instances}}", format: ratio }
     - { header: Primary, description: "The instance that takes writes.", path: status.currentPrimary, format: mono }
-    - { header: Image, description: "The PostgreSQL image, which sets its version.", path: spec.imageName, format: mono }
+    - { header: Image, description: "The PostgreSQL image, which sets its version.", path: spec.imageName, format: image }
     - { header: Storage, description: "The data volume size of each instance.", path: spec.storage.size }
     - { header: Last backup, description: "When a backup last completed.", path: status.lastSuccessfulBackup, format: age }
   summary:

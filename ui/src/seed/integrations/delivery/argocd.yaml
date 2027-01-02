@@ -188,7 +188,7 @@ spec:
       rows: status.history
       hideWhenEmpty: true
       fields:
-        - { header: Revision, template: "{{revision ?? revisions[0]}}", format: mono }
+        - { header: Revision, template: "{{revision ?? revisions[0]}}", format: revision }
         - { header: Target, template: "{{source.targetRevision ?? sources[0].targetRevision}}", format: mono }
         - { header: By, template: "{{initiatedBy.username ?? 'Argo CD'}}" }
         - { header: Deployed, path: deployedAt, format: age }

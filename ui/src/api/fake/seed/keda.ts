@@ -271,6 +271,7 @@ export function kedaJob(ctx: BuildCtx, sj: K8sObject, ageMs: number): K8sObject 
     apiVersion: "batch/v1",
     kind: "Job",
     metadata: meta(ctx, `${name}-${ctx.r.hash(5)}`, sj.metadata.namespace, ageMs, {
+      generateName: `${name}-`,
       labels: { ...madeFor(sj, name), "scaledjob.keda.sh/name": name },
       annotations: { "scaledjob.keda.sh/generation": String(sj.metadata.generation ?? 1) },
       ownerReferences: [ownerRef(sj)],

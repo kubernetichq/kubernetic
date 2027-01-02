@@ -38,7 +38,7 @@ import { ratioFinished, ratioOf, ratioRank } from "@/lib/ratio"
 import { can } from "@/lib/access"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
-import { CellValue, columnText, columnValue, valueText, type ObjectHref } from "./CellValue"
+import { CellValue, columnText, columnValue, shownText, valueText, type ObjectHref } from "./CellValue"
 import { ResourceActions } from "./ResourceActions"
 import { ToggleCell } from "./ToggleCell"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
@@ -381,6 +381,8 @@ export function ResourceTable({
         const v = columnValue(c, o)
         // `16Gi` sorts after `8Gi`, and `512Mi` before both.
         if (c.format === "bytes" || c.format === "cpu") return quantityOf(v)
+        // As it reads, not by its registry.
+        if (c.format === "image" || c.format === "revision") return shownText(c, String(v ?? ""))
         // By how much is ready, as its boxes show; a CRD's status column may print one too (`CellValue`).
         if (c.format === "ratio" || (c.format === "status" && !c.ref && ratioOf(v))) return ratioRank(v, intentOf(displayStatus(o), c.intents))
         return typeof v === "number" ? v : v == null ? undefined : String(v)

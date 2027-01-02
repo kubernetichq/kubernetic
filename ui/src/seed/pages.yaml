@@ -410,7 +410,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Ready, template: "{{status.readyReplicas ?? 0}}/{{spec.replicas}}", format: ratio }
         - { header: Status, path: $status, format: status }
-        - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+        - { header: Image, path: "spec.template.spec.containers[0].image", format: image }
         - { header: CPU, path: $usage.cpu }
         - { header: Memory, path: $usage.memory }
         - { header: Age, path: metadata.creationTimestamp, format: age }

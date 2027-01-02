@@ -18,6 +18,11 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   CronJob's Suspend to suspend or resume it), and zeros and empty values are
   dimmed. A View's or a Page's columns can be shown the same ways, in the Studio
   too.
+- **Names, images and revisions are easier to scan.** In tables, the part of a
+  name Kubernetes generated is fainter (`payments-api`, then its random ending),
+  an image is its name and tag, and a Flux or Argo CD revision its branch and
+  short commit. Hovering shows all of it, to copy. A View's or a Page's columns
+  can use the same `image` and `revision` formats.
 - **See why from the status.** Hovering a status that isn't well says why, in a
   table and on an object's page: a container's error and last exit code, what
   keeps a pod from being scheduled, the message of the condition behind it, or
