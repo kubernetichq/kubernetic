@@ -23,6 +23,10 @@ the demo package. The format is [Keep a Changelog](https://keepachangelog.com/en
   ending), an image is its name and tag, and a Flux or Argo CD revision its
   branch and short commit. Hovering shows all of it, to copy. A View's or a
   Page's columns can use the same `image` and `revision` formats.
+- **See what changes as it does.** In a table, a status, what is ready, a restart
+  count, a checkbox, an image or a revision fades to its new value, lit softly
+  once, when it changes, and so does a row just created. When many change at once none do,
+  nor where your system asks for reduced motion.
 - **See why from the status.** Hovering a status that isn't well says why, in a
   table and on an object's page: a container's error and last exit code, what
   keeps a pod from being scheduled, the message of the condition behind it, or

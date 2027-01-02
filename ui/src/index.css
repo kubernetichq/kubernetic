@@ -420,6 +420,20 @@ html[data-page-box] [data-page-scroller]:focus {
 }
 
 /* Traffic along the topology graph's dashed edges, from the sender to what it sends to. */
+/* A table's cell that just changed (`useFlashes`): once, still again at the end. */
+@keyframes cell-flash {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  25% {
+    opacity: 1;
+  }
+}
+@theme inline {
+  --animate-cell-flash: cell-flash 1.6s ease-in-out both;
+}
+
 @keyframes graph-flow {
   to {
     stroke-dashoffset: -16;

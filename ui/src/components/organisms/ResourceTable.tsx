@@ -39,6 +39,7 @@ import { can } from "@/lib/access"
 import { intentOf } from "@/lib/status"
 import { matchesWhere } from "@/lib/where"
 import { CellValue, columnText, columnValue, shownText, valueText, type ObjectHref } from "./CellValue"
+import { useFlashes } from "@/components/molecules/useFlashes"
 import { ResourceActions } from "./ResourceActions"
 import { ToggleCell } from "./ToggleCell"
 import { ResourceDetailSheet } from "./ResourceDetailSheet"
@@ -47,6 +48,15 @@ import { usePodMetrics } from "./usePodMetrics"
 
 /** By its kind too: a list of every type of a group (`resource: "*"`) may hold two of one name. */
 export const rowKey = (o: ClusterObject) => `${o.$cluster}/${o.kind ?? ""}/${o.metadata.namespace ?? ""}/${o.metadata.name}`
+
+/** The formats whose change is news. */
+const FLASHES = new Set(["status", "ratio", "countAge", "boolean", "image", "revision"])
+
+/** What of a cell is compared: of restarts their count, as how long ago the last was is printed anew with any change. */
+const flashValue = (c: Column, o: ClusterObject) => (c.format === "countAge" ? columnText(c, o).split(" ")[0] : columnText(c, o))
+
+/** A row that wasn't there may only have been listed late: it is new when its object is. */
+const justCreated = (o: ClusterObject) => Date.now() - Date.parse(o.metadata.creationTimestamp ?? "") < 60_000
 
 /** A grouping by a path no shown column has, kept apart from a column's header. */
 const GROUP_PATH = "$path:"
@@ -210,6 +220,8 @@ export function ResourceTable({
   // With the newest of what names each row (its view's `newest`), where anything shown reads it.
   const newest = view?.spec.newest
   const listed = useNewest(list.data?.items, query, newest && readsNewest(cols, where, order, groupBy) ? newest : undefined)
+  // What changes while it is looked at flashes: what says how an object is, never what moves by itself (ages, usage).
+  const flashOf = useFlashes(listed, JSON.stringify(listQuery), rowKey, justCreated, cols.flatMap((c) => (FLASHES.has(c.format ?? "") ? [{ id: `${allCols.indexOf(c)}-${c.header}`, value: (o: ClusterObject) => flashValue(c, o) }] : [])))
   // What the table holds, and what the page's filters leave of it.
   const all = useMemo(() => {
     const items = (listed ?? []).filter((o) => matchesWhere(o, where))
@@ -582,6 +594,7 @@ export function ResourceTable({
           ) : undefined
         }
         rowActions={rowActions}
+        flashOf={flashOf}
       />
       {details && (
         <ResourceDetailSheet

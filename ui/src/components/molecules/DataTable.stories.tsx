@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { Ellipsis } from "lucide-react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { StatusBadge } from "@/components/atoms/StatusBadge"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { formatAge } from "@/lib/k8s"
 import { DataTable } from "./DataTable"
 import { ErrorState } from "./ErrorState"
+import { useFlashes } from "./useFlashes"
 
 interface Row {
   name: string
@@ -38,6 +39,26 @@ export const Default: Story = {}
 /** Grouped by status, as Notion groups rows: each header says how many it holds, and clicking it folds them away. ↑/↓ walk the rows shown, past the headers. */
 export const Grouped: Story = {
   args: { keyboardNav: true, group: { id: "status", key: (r: Row) => r.status, label: (key: string) => <StatusBadge value={key} /> } },
+}
+/** Every two seconds a row's status or restarts change: that cell alone fades to its new value, lit once. */
+export const Changing: Story = {
+  render: function Changing(args) {
+    const [live, setLive] = useState(() => rows.slice(0, 8))
+    useEffect(() => {
+      let n = 0
+      const timer = setInterval(() => {
+        const at = (n * 3) % 8
+        const status = n++ % 2 === 0
+        setLive((all) => all.map((r, i) => (i !== at ? r : status ? { ...r, status: r.status === "Running" ? "Pending" : "Running" } : { ...r, restarts: r.restarts + 1 })))
+      }, 2000)
+      return () => clearInterval(timer)
+    }, [])
+    const flashOf = useFlashes(live, "story", args.getRowId, () => true, [
+      { id: "status", value: (r) => r.status },
+      { id: "restarts", value: (r) => String(r.restarts) },
+    ])
+    return <DataTable {...args} rows={live} flashOf={flashOf} />
+  },
 }
 interface Pod {
   name: string

@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { pageContent, roomBelow } from "@/lib/frame"
 import { cn } from "@/lib/utils"
 import { SearchInput } from "./SearchInput"
+import type { Flash } from "./useFlashes"
 import { CARD_INNER_BOTTOM, CARD_INNER_TOP, useCardEdge } from "./cardEdge"
 import { TableCount, useReportCount } from "./tableCount"
 import { SEARCH_KEY, TABLE_ROOT, useSearchKey, useTableRing } from "./tableFocus"
@@ -61,6 +62,8 @@ export interface DataTableProps<T> {
   /** Called with every row the table lists, in its order: those of folded groups too (what an export takes). */
   onListedChange?: (rows: T[]) => void
   rowActions?: (row: T) => ReactNode
+  /** What just changed of a row, which flashes once (`useFlashes`): the same function from one render to the next. */
+  flashOf?: (row: T) => Flash | undefined
   /** A details panel is showing the selected row; the actions shortcut steps aside for it. */
   detailsOpen?: boolean
   /** Closes that panel and leaves the row selected. Its presence means the table has a panel. */
@@ -150,6 +153,7 @@ export function DataTable<T>({
   onRowsChange,
   onListedChange,
   rowActions,
+  flashOf,
   detailsOpen,
   onCloseDetails,
   defaultSort,
@@ -664,6 +668,7 @@ export function DataTable<T>({
                     line={item.index}
                     columns={columns}
                     rowActions={rowActions}
+                    flashOf={flashOf}
                     measure={virtualizer.measureElement}
                     selected={selected}
                     navigable={navigable}
@@ -702,6 +707,7 @@ interface DataRowProps<T> {
   line: number
   columns: DataColumn<T>[]
   rowActions?: (row: T) => ReactNode
+  flashOf?: (row: T) => Flash | undefined
   measure: (el: Element | null) => void
   selected: boolean
   navigable: boolean
@@ -715,7 +721,26 @@ interface DataRowProps<T> {
  * One row, rendered again only when what it shows changes: scrolling renders
  * the table each frame, and only the rows coming into view are new.
  */
-const DataRow = memo(function DataRow<T>({ row, index, line, columns, rowActions, measure, selected, navigable, tabbable, selectable, handlers }: DataRowProps<T>) {
+/**
+ * Over a cell that just changed, once: it eases in and fades away, as what
+ * the cell now holds fades in beneath it. Mounted anew (the row sorted
+ * elsewhere), it goes on from where it was (`at`). Nothing moves where motion is reduced.
+ */
+function CellFlash({ at }: { at: number }) {
+  const [since] = useState(() => Date.now() - at)
+  const ref = useRef<HTMLSpanElement>(null)
+  // By script: what fades in is the cell's own, which mustn't mount anew (a checkbox with its dialog open).
+  useLayoutEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    if (since > 200) return
+    for (const el of ref.current?.parentElement?.children ?? []) if (el !== ref.current) el.animate({ opacity: [0, 1] }, { duration: 450, easing: "ease-out" })
+  }, [since])
+  return <span ref={ref} aria-hidden data-flash="" style={{ animationDelay: `-${since}ms` }} className="pointer-events-none absolute inset-0 animate-cell-flash bg-foreground/12 motion-reduce:hidden" />
+}
+
+const DataRow = memo(function DataRow<T>({ row, index, line, columns, rowActions, flashOf, measure, selected, navigable, tabbable, selectable, handlers }: DataRowProps<T>) {
+  const flash = flashOf?.(row)
+  const flashes = (id: string) => !!flash && (!flash.columns || flash.columns.has(id))
   return (
     <TableRow
       ref={measure}
@@ -734,12 +759,14 @@ const DataRow = memo(function DataRow<T>({ row, index, line, columns, rowActions
       aria-selected={selectable ? selected : undefined}
     >
       {columns.map((c) => (
-        <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.grow && GROW, c.className)}>
+        <TableCell key={c.id} className={cn("max-w-md py-1.5 align-middle", c.align === "right" && "text-right tabular-nums", c.grow && GROW, flashes(c.id) && "relative", c.className)}>
+          {flashes(c.id) && <CellFlash key={flash!.at} at={flash!.at} />}
           {c.cell(row)}
         </TableCell>
       ))}
       {rowActions && (
-        <TableCell className="w-px py-1 text-right whitespace-nowrap">
+        <TableCell className={cn("w-px py-1 text-right whitespace-nowrap", flash && !flash.columns && "relative")}>
+          {flash && !flash.columns && <CellFlash key={flash.at} at={flash.at} />}
           <span data-row-actions>{rowActions(row)}</span>
         </TableCell>
       )}
