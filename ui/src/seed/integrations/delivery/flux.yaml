@@ -79,7 +79,7 @@ spec:
         - { header: Status, path: $status, format: status }
         - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
         - { header: Path, path: spec.path, format: mono }
-        - { header: Revision, path: status.lastAppliedRevision, format: mono }
+        - { header: Revision, path: status.lastAppliedRevision, format: revision }
         - { header: Reconciled, path: "status.conditions[type=Ready].lastTransitionTime", format: age }
     - id: ks-detail
       type: detail
@@ -333,7 +333,7 @@ spec:
         - { header: Cluster, path: $cluster, format: cluster }
         - { header: Status, path: $status, format: status }
         - { header: Flux, description: "The release of Flux it came with, where Flux was bootstrapped.", path: 'metadata.labels["app.kubernetes.io/version"]', format: mono }
-        - { header: Image, description: "Its tag is the controller's own version.", path: $cells.Images, format: mono }
+        - { header: Image, description: "Its tag is the controller's own version.", path: $cells.Images, format: image }
     - id: events
       type: table
       title: Events
@@ -372,15 +372,15 @@ spec:
     - { header: Status, description: "Whether its last reconciliation applied cleanly and what it deployed is healthy.", path: $status, format: status }
     - { header: Source, description: "The repository it takes its manifests from.", template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
     - { header: Path, description: "The directory in the source it applies.", path: spec.path, format: mono }
-    - { header: Revision, description: "The source revision it last applied.", path: status.lastAppliedRevision, format: mono }
+    - { header: Revision, description: "The source revision it last applied.", path: status.lastAppliedRevision, format: revision }
     - { header: Reconciled, description: "When its Ready condition last changed.", path: "status.conditions[type=Ready].lastTransitionTime", format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
     - { header: Path, path: spec.path, format: mono }
-    - { header: Applied revision, path: status.lastAppliedRevision, format: mono }
-    - { header: Attempted revision, path: status.lastAttemptedRevision, format: mono }
+    - { header: Applied revision, path: status.lastAppliedRevision, format: revision }
+    - { header: Attempted revision, path: status.lastAttemptedRevision, format: revision }
     - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization } }
     - { header: Variables from, path: "spec.postBuild.substituteFrom[*].name", format: link, ref: spec.postBuild.substituteFrom, refType: { group: "", kind: ConfigMap } }
     - { header: Target namespace, path: spec.targetNamespace, format: namespace }
@@ -397,7 +397,7 @@ spec:
       rows: status.history
       hideWhenEmpty: true
       fields:
-        - { header: Revision, path: metadata.revision, format: mono }
+        - { header: Revision, path: metadata.revision, format: revision }
         - { header: Result, path: lastReconciledStatus, format: status, intents: { ReconciliationSucceeded: good } }
         - { header: First, path: firstReconciled, format: age }
         - { header: Last, path: lastReconciled, format: age }
@@ -609,7 +609,7 @@ spec:
     - { header: Status, description: "Whether Flux could fetch it on its last try.", path: $status, format: status }
     - { header: URL, path: spec.url, format: mono }
     - { header: Ref, description: "The branch, tag, semver range or commit it follows.", template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
-    - { header: Revision, description: "The commit it last fetched.", path: status.artifact.revision, format: mono }
+    - { header: Revision, description: "The commit it last fetched.", path: status.artifact.revision, format: revision }
     - { header: Fetched, description: "When it last fetched a new revision.", path: status.artifact.lastUpdateTime, format: age }
     - { header: Size, description: "Of the artifact it stores in the cluster.", path: status.artifact.size, format: bytes, priority: 1 }
   summary:
@@ -617,7 +617,7 @@ spec:
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: URL, path: spec.url, format: mono }
     - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Size, path: status.artifact.size, format: bytes }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
@@ -680,7 +680,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: URL, path: spec.url, format: mono }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Size, path: status.artifact.size, format: bytes }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
@@ -806,7 +806,7 @@ spec:
     - { header: Bucket, template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
     - { header: Endpoint, path: spec.endpoint, format: mono }
     - { header: Prefix, path: spec.prefix, format: mono }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Size, path: status.artifact.size, format: bytes }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
@@ -926,13 +926,13 @@ spec:
     - { header: Namespace, path: metadata.namespace, format: namespace }
     - { header: Status, description: "Whether its producer stored the artifact.", path: $status, format: status }
     - { header: Producer, description: "The object that generates it.", template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Updated, description: "When its producer last stored a new artifact.", path: status.artifact.lastUpdateTime, format: age }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: Producer, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Digest, path: status.artifact.digest, format: mono }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
@@ -1021,7 +1021,7 @@ spec:
     - { header: Pushes to, template: "{{spec.git.push.branch ?? spec.git.checkout.ref.branch}}", format: mono }
     - { header: Last run, path: status.lastAutomationRunTime, format: age }
     - { header: Last push, path: status.lastPushTime, format: age }
-    - { header: Last commit, path: status.lastPushCommit, format: mono }
+    - { header: Last commit, path: status.lastPushCommit, format: revision }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
     - name: reconcile

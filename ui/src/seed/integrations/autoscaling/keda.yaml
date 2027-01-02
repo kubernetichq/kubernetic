@@ -484,7 +484,7 @@ spec:
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Job range, description: "The fewest and the most that run at a time.", template: "{{spec.minReplicaCount ?? 0}} to {{spec.maxReplicaCount ?? 100}}" }
-    - { header: Image, path: "spec.jobTargetRef.template.spec.containers[*].image", format: mono }
+    - { header: Image, path: "spec.jobTargetRef.template.spec.containers[*].image", format: image }
     - { header: Last active, path: status.lastActiveTime, format: age }
     - { header: Polling, description: "How often it reads its triggers.", template: "Every {{spec.pollingInterval ?? 30}}s" }
     - { header: Strategy, description: "How it counts the Jobs already running against the work waiting.", template: "{{spec.scalingStrategy.strategy ?? 'default'}}" }

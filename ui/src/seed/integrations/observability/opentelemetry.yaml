@@ -200,7 +200,7 @@ spec:
     - { header: Exporters, description: "Where it sends it.", path: spec.config.exporters.$keys, format: mono }
     - { header: CPU, path: $usage.cpu, pods: "{{status.scale.selector ?? ''}}" }
     - { header: Memory, path: $usage.memory, pods: "{{status.scale.selector ?? ''}}" }
-    - { header: Image, path: status.image, format: mono, priority: 1 }
+    - { header: Image, path: status.image, format: image, priority: 1 }
     - { header: Management, description: "Whether the operator applies it.", path: spec.managementState, priority: 1 }
   summary:
     - { header: Status, path: $status, format: status }
@@ -217,7 +217,7 @@ spec:
     - { header: Pods ready, path: status.scale.statusReplicas, hideWhenEmpty: true }
     - { header: Autoscaled up to, path: spec.autoscaler.maxReplicas, hideWhenEmpty: true }
     - { header: Version, path: status.version, format: mono, hideWhenEmpty: true }
-    - { header: Image, path: status.image, format: mono, hideWhenEmpty: true }
+    - { header: Image, path: status.image, format: image, hideWhenEmpty: true }
     - { header: Operator, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
   overview:
     # Its own pods, or a sidecar's: the applications' it was put in. Only one of the two ever has any.

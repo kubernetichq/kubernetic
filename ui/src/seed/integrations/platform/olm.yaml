@@ -373,7 +373,7 @@ spec:
     pods: "olm.catalogSource={{object.metadata.name}}"
   extraColumns:
     - { header: Status, description: "READY once OLM is connected to the pod that serves it.", path: $status, format: status }
-    - { header: Image, path: spec.image, format: mono, priority: 1 }
+    - { header: Image, path: spec.image, format: image, priority: 1 }
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Why, path: status.message, hideWhenEmpty: true }
@@ -381,7 +381,7 @@ spec:
     - { header: Name, path: spec.displayName, hideWhenEmpty: true }
     - { header: Publisher, path: spec.publisher, hideWhenEmpty: true }
     - { header: Type, path: spec.sourceType }
-    - { header: Image, path: spec.image, format: mono, hideWhenEmpty: true }
+    - { header: Image, path: spec.image, format: image, hideWhenEmpty: true }
     - { header: Looks for a newer image, description: "How often OLM checks for a newer catalog image.", path: spec.updateStrategy.registryPoll.interval, hideWhenEmpty: true }
     - { header: Address, path: status.connectionState.address, format: mono, hideWhenEmpty: true }
     - { header: Priority, description: "If several catalogs offer the same operator, the one with the highest priority is used.", path: spec.priority, hideWhenEmpty: true }

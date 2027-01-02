@@ -372,7 +372,7 @@ spec:
     - { header: Node, path: spec.nodeID, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/nodes/{{metadata.namespace}}/{{$value}}" }
     - { header: Disk, path: spec.diskPath, format: mono }
     - { header: InstanceManager, path: status.instanceManagerName, priority: 1 }
-    - { header: Image, path: status.currentImage, format: mono, priority: 1 }
+    - { header: Image, path: status.currentImage, format: image, priority: 1 }
     - { header: Volume, path: spec.volumeName, format: link, link: "/r/{{$cluster}}/longhorn.io/v1beta2/volumes/{{metadata.namespace}}/{{$value}}" }
     - { header: Last healthy, path: spec.lastHealthyAt, format: age, priority: 1 }
   summary:

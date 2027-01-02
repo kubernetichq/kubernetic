@@ -901,6 +901,12 @@ links it, through a port of the core's (`kube.Remote`), and `make test-oss`
   where actions say they turn it over (`toggles`, the column's header) and
   then asks to run the one offered, as any action does. Ready and Desired printed as two
   counts are one ratio (`readyOfDesired`).
+  Long text that is read by a part of it has a short form (`lib/shortText.ts`), all
+  of it on hover, in exports, filters and the search: an `image` is its name
+  and tag, a `revision` its branch and short commit, and what was generated of
+  an object's own name is fainter, told by the object (`generateName`, its
+  template's hash, an Argo step's ID), never by how the name looks. An object's Summary
+  has the same.
   Printed cells get a format by their column's name or type (`tableColumn` in
   `lib/columns.ts`), never by the object's type: `x/y` is a `ratio` (boxes,
   coloured by the row's `$status`, alike for every type, the figure on hover),

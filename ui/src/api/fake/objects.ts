@@ -177,6 +177,8 @@ export function makePod(
     metadata: meta(ctx, name, owner.metadata.namespace, ageMs, {
       labels: { ...template.metadata.labels },
       ...(template.metadata.annotations ? { annotations: { ...template.metadata.annotations } } : {}),
+      // As every controller asks for its pods' names, but those that number them.
+      ...(new RegExp(`^${owner.metadata.name}-[a-z0-9]{5}$`).test(name) ? { generateName: `${owner.metadata.name}-` } : {}),
       ownerReferences: [ownerRef(owner)],
     }),
     spec: {

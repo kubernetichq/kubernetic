@@ -30,7 +30,7 @@ spec:
     - { header: Node, path: spec.nodeName, format: link, link: "/r/{{$cluster}}/core/v1/nodes/_/{{$value}}" }
     - { header: Pod IP, path: status.podIP, format: mono }
     - { header: QoS class, path: status.qosClass }
-    - { header: Image, path: "spec.containers[0].image", format: mono }
+    - { header: Image, path: "spec.containers[0].image", format: image }
     - header: Controlled by
       cases:
         - { when: [{ path: "metadata.ownerReferences[0].name", op: exists }], value: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }
@@ -281,7 +281,7 @@ spec:
     - { header: Replicas, template: "{{status.readyReplicas ?? 0}} ready / {{spec.replicas}} desired" }
     - { header: Strategy, path: spec.strategy.type }
     - { header: Revision, path: 'metadata.annotations["deployment.kubernetes.io/revision"]' }
-    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: image }
     - { header: Selector, path: spec.selector.matchLabels, format: labels }
   actions:
     - name: scale
@@ -673,7 +673,7 @@ spec:
   summary:
     - { header: Status, path: $status, format: status }
     - { header: Scheduled, template: "{{status.numberReady ?? 0}} ready / {{status.desiredNumberScheduled ?? 0}} desired" }
-    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: image }
     - { header: Selector, path: spec.selector.matchLabels, format: labels }
   actions:
     - name: restart
@@ -1472,7 +1472,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Schedule, path: spec.schedule, format: mono }
     - { header: Concurrency, path: spec.concurrencyPolicy }
-    - { header: Image, path: "spec.jobTemplate.spec.template.spec.containers[0].image", format: mono }
+    - { header: Image, path: "spec.jobTemplate.spec.template.spec.containers[0].image", format: image }
     - { header: Last schedule, path: status.lastScheduleTime, format: age }
     - { header: Last success, path: status.lastSuccessfulTime, format: age }
     - { header: History kept, template: "{{spec.successfulJobsHistoryLimit ?? 3}} successful, {{spec.failedJobsHistoryLimit ?? 1}} failed" }
@@ -1621,7 +1621,7 @@ spec:
     - { header: Message, path: "status.conditions[type=Failed].message" }
     - { header: Completions, template: "{{status.succeeded ?? 0}} of {{spec.completions ?? 1}} ({{spec.parallelism ?? 1}} in parallel)" }
     - { header: Failed pods, template: "{{status.failed ?? 0}} of a backoff limit of {{spec.backoffLimit ?? 6}}" }
-    - { header: Image, path: "spec.template.spec.containers[0].image", format: mono }
+    - { header: Image, path: "spec.template.spec.containers[0].image", format: image }
     - { header: Started, path: status.startTime, format: age }
     - { header: Completed, path: status.completionTime, format: age }
     - { header: Controlled by, template: "{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}" }

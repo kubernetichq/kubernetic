@@ -507,7 +507,7 @@ spec:
     - { header: Last run, description: "How its newest run is going, or went, in a pipeline or by itself.", path: $newest.run.$status, format: status, ref: $newest.run.metadata, refType: { group: tekton.dev, kind: TaskRun } }
     - { header: Started, description: "When its newest run was created.", path: $newest.run.metadata.creationTimestamp, format: age }
     - { header: Steps, path: "spec.steps[*].name", format: mono }
-    - { header: Images, path: "spec.steps[*].image", format: mono, priority: 1 }
+    - { header: Images, path: "spec.steps[*].image", format: image, priority: 1 }
     - { header: Description, path: spec.description }
     - { header: Age, path: metadata.creationTimestamp, format: age }
   summary:
@@ -524,7 +524,7 @@ spec:
       rows: spec.steps
       fields:
         - { header: Name, path: name, format: mono }
-        - { header: Image, path: image, format: mono }
+        - { header: Image, path: image, format: image }
         - { header: Step action, path: ref.name, format: link, ref: ref, refType: { group: tekton.dev, kind: StepAction } }
         - { header: On error, template: "{{onError ?? 'stopAndFail'}}", format: mono }
     - id: params

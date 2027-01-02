@@ -96,7 +96,7 @@ spec:
         - { header: Repository, template: "{{spec.source.repoURL ?? spec.sources[0].repoURL}}", format: mono }
         - { header: Path or chart, template: "{{spec.source.chart ?? spec.source.path ?? spec.sources[0].chart ?? spec.sources[0].path}}", format: mono }
         - { header: Target, template: "{{spec.source.targetRevision ?? spec.sources[0].targetRevision}}", format: mono }
-        - { header: Revision, template: "{{status.sync.revision ?? status.sync.revisions[0]}}", format: mono }
+        - { header: Revision, template: "{{status.sync.revision ?? status.sync.revisions[0]}}", format: revision }
         - { header: Destination, template: "{{spec.destination.name ?? spec.destination.server}} / {{spec.destination.namespace}}" }
         - { header: Operation, path: status.operationState.phase, format: status }
         - { header: Message, path: status.operationState.message }
@@ -171,13 +171,13 @@ spec:
     - { header: Repository, template: "{{spec.source.repoURL ?? spec.sources[0].repoURL}}", format: mono }
     - { header: Path or chart, template: "{{spec.source.chart ?? spec.source.path ?? spec.sources[0].chart ?? spec.sources[0].path}}", format: mono }
     - { header: Target, template: "{{spec.source.targetRevision ?? spec.sources[0].targetRevision}}", format: mono }
-    - { header: Revision, template: "{{status.sync.revision ?? status.sync.revisions[0]}}", format: mono }
+    - { header: Revision, template: "{{status.sync.revision ?? status.sync.revisions[0]}}", format: revision }
     - { header: Destination, template: "{{spec.destination.name ?? spec.destination.server}} / {{spec.destination.namespace}}" }
     - { header: Auto-sync, description: "Its spec.syncPolicy.automated: {} syncs it, but neither deletes what left the source nor undoes changes made in the cluster.", template: "{{spec.syncPolicy.automated ?? 'Off'}}" }
     - { header: Finalizers, description: "With resources-finalizer.argocd.argoproj.io, deleting it deletes what it deployed too; without, that stays.", path: metadata.finalizers, format: mono }
     - { header: Operation, path: status.operationState.phase, format: status }
     - { header: Message, path: status.operationState.message }
-    - { header: Images, path: "status.summary.images[0]", format: mono }
+    - { header: Images, path: "status.summary.images[0]", format: image }
   overview:
     - id: history
       type: detail
@@ -188,7 +188,7 @@ spec:
       rows: status.history
       hideWhenEmpty: true
       fields:
-        - { header: Revision, template: "{{revision ?? revisions[0]}}", format: mono }
+        - { header: Revision, template: "{{revision ?? revisions[0]}}", format: revision }
         - { header: Target, template: "{{source.targetRevision ?? sources[0].targetRevision}}", format: mono }
         - { header: By, template: "{{initiatedBy.username ?? 'Argo CD'}}" }
         - { header: Deployed, path: deployedAt, format: age }

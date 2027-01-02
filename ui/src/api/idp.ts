@@ -143,6 +143,10 @@ export type ColumnFormat =
   | "ratio"
   /** A count and when it last went up, as `kubectl get` prints a pod's restarts: `14 (2m ago)`, which counts on. */
   | "countAge"
+  /** A container image by its name and tag (`ghcr.io/acme/api:v2.4.1` → `api:v2.4.1`); hovering shows all of it to copy. */
+  | "image"
+  /** A source's revision by its branch or tag and a short commit (`main@sha1:3f2a91c…` → `main · 3f2a91c`); hovering shows all of it to copy. */
+  | "revision"
   /** Yes or no, as a checkbox to read, ticked or empty. */
   | "boolean"
 

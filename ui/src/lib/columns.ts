@@ -14,6 +14,9 @@ export function jsonPathToPath(jsonPath: string): string {
     .replace(/(^|\.)((?:[\w/-]+\\\.)+[\w/-]+)/g, (_, _dot: string, key: string) => `["${key.replace(/\\\./g, ".")}"]`)
 }
 
+/** What reads by a short form, by its column's name. */
+const shortFormat = (name: string) => (/^images?$/i.test(name) ? "image" : /^revision$/i.test(name) ? "revision" : undefined)
+
 function printerColumn(c: PrinterColumn): Column {
   const path = jsonPathToPath(c.jsonPath)
   // What `kubectl get` leaves to `-o wide` is optional here too.
@@ -25,6 +28,7 @@ function printerColumn(c: PrinterColumn): Column {
   // A condition's own status is a state where its name says one (Programmed), else a yes or no (Paused).
   if (c.type === "string" && /^status\.conditions\[type=[^\]]+\]\.status$/.test(path)) return { header: c.name, path, format: statusy || stateOf(c.name) ? "status" : "boolean", ...priority }
   if (c.type === "boolean" && !statusy) return { header: c.name, path, format: "boolean", ...priority }
+  if (c.type === "string" && shortFormat(c.name)) return { header: c.name, path, format: shortFormat(c.name), ...priority }
   return { header: c.name, path, format: statusy ? "status" : c.type === "integer" || c.type === "number" ? "number" : "text", ...priority }
 }
 
@@ -40,6 +44,7 @@ function tableColumn(c: TableColumn): Column {
   // What a running Job hasn't completed yet is no trouble.
   else if (/^completions$/i.test(c.name)) Object.assign(col, { format: "ratio", intents: { Running: "neutral" } })
   else if (/^restarts$/i.test(c.name)) col.format = "countAge"
+  else if (shortFormat(c.name)) col.format = shortFormat(c.name)
   return col
 }
 
