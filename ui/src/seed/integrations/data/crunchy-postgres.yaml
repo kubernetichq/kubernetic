@@ -205,7 +205,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Instances, template: "{{status.instances[0].readyReplicas ?? 0}} ready / {{spec.instances[0].replicas ?? 1}} desired ({{spec.instances[0].name}})" }
     - { header: Postgres, template: "{{spec.postgresVersion}}" }
-    - { header: Image, path: spec.image, format: mono }
+    - { header: Image, path: spec.image, format: image }
     - { header: Storage, template: "{{spec.instances[0].dataVolumeClaimSpec.resources.requests.storage}} data per instance" }
     - { header: Primary service, template: "{{metadata.name}}-primary.{{metadata.namespace}}.svc:5432", format: mono }
     - { header: pgBouncer, template: "{{status.proxy.pgBouncer.readyReplicas ?? 0}} ready / {{spec.proxy.pgBouncer.replicas}} at {{metadata.name}}-pgbouncer.{{metadata.namespace}}.svc:5432" }
@@ -671,7 +671,7 @@ spec:
     - { header: Postgres cluster, path: spec.postgresClusterName, format: mono }
     - { header: Upgrade, template: "{{spec.fromPostgresVersion}} → {{spec.toPostgresVersion}}" }
     - { header: Waiting on, path: "status.conditions[type=Progressing].message" }
-    - { header: New image, path: spec.toPostgresImage, format: mono }
+    - { header: New image, path: spec.toPostgresImage, format: image }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
 kind: View
@@ -693,4 +693,4 @@ spec:
     - { header: Server groups, path: "spec.serverGroups[0].name" }
     - { header: Selects, path: "spec.serverGroups[0].postgresClusterSelector.matchLabels", format: labels }
     - { header: Users, path: "spec.users[0].username" }
-    - { header: Image, path: spec.image, format: mono }
+    - { header: Image, path: spec.image, format: image }

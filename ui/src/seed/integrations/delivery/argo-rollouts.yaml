@@ -194,8 +194,8 @@ spec:
     - { header: On the new version, description: "Pods of the newest revision, of all that run.", template: "{{status.updatedReplicas ?? 0}} of {{status.replicas ?? 0}} pods" }
     - { header: New revision, path: 'metadata.annotations["rollout.argoproj.io/revision"]' }
     - { header: Stable revision, description: "The one it goes back to when aborted. The new one's number once that is fully promoted.", path: '$related.stable.metadata.annotations["rollout.argoproj.io/revision"]', hideWhenEmpty: true }
-    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono, hideWhenEmpty: true }
-    - { header: Stable image, path: "$related.stable.spec.template.spec.containers[*].image", format: mono, hideWhenEmpty: true }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: image, hideWhenEmpty: true }
+    - { header: Stable image, path: "$related.stable.spec.template.spec.containers[*].image", format: image, hideWhenEmpty: true }
     - { header: Pods as in, description: "The workload it takes its pods' template from.", path: spec.workloadRef.name, format: link, ref: spec.workloadRef, refType: { group: apps, kind: Deployment }, hideWhenEmpty: true }
   overview:
     - id: steps

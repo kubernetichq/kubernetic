@@ -200,7 +200,7 @@ spec:
     - { header: Worst, path: $status, format: status }
     - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
     - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
-    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: image }
     - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
     - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
     - { header: System, template: "{{report.os.family}} {{report.os.name}}", hideWhenEmpty: true }
@@ -273,7 +273,7 @@ spec:
   summary:
     - { header: Worst, path: $status, format: status }
     - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
-    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: image }
     - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
     - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
     - { header: System, template: "{{report.os.family}} {{report.os.name}}", hideWhenEmpty: true }
@@ -348,7 +348,7 @@ spec:
     - { header: Worst, path: $status, format: status }
     - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
     - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
-    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: image }
     - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
     - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
     - { header: Found, template: "{{report.summary.criticalCount ?? 0}} critical, {{report.summary.highCount ?? 0}} high, {{report.summary.mediumCount ?? 0}} medium, {{report.summary.lowCount ?? 0}} low" }
@@ -657,7 +657,7 @@ spec:
   summary:
     - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
     - { header: Container, path: 'metadata.labels["trivy-operator.container.name"]' }
-    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: image }
     - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
     - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
     - { header: Components, path: report.summary.componentsCount }
@@ -703,7 +703,7 @@ spec:
     - { header: Scanned, description: "When this report was made.", path: metadata.creationTimestamp, format: age, priority: 1 }
   summary:
     - { header: Of, description: "What was scanned.", template: '{{metadata.ownerReferences[0].kind}}/{{metadata.ownerReferences[0].name}}', format: link, ref: "metadata.ownerReferences[0]" }
-    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: mono }
+    - { header: Image, template: "{{report.registry.server}}/{{report.artifact.repository}}", format: image }
     - { header: Tag, path: report.artifact.tag, format: mono, hideWhenEmpty: true }
     - { header: Digest, path: report.artifact.digest, format: mono, hideWhenEmpty: true }
     - { header: Components, path: report.summary.componentsCount }

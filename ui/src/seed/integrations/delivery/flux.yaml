@@ -379,8 +379,8 @@ spec:
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: Source, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef, refType: { group: source.toolkit.fluxcd.io, kind: GitRepository } }
     - { header: Path, path: spec.path, format: mono }
-    - { header: Applied revision, path: status.lastAppliedRevision, format: mono }
-    - { header: Attempted revision, path: status.lastAttemptedRevision, format: mono }
+    - { header: Applied revision, path: status.lastAppliedRevision, format: revision }
+    - { header: Attempted revision, path: status.lastAttemptedRevision, format: revision }
     - { header: Depends on, path: "spec.dependsOn[*].name", format: link, ref: spec.dependsOn, refType: { group: kustomize.toolkit.fluxcd.io, kind: Kustomization } }
     - { header: Variables from, path: "spec.postBuild.substituteFrom[*].name", format: link, ref: spec.postBuild.substituteFrom, refType: { group: "", kind: ConfigMap } }
     - { header: Target namespace, path: spec.targetNamespace, format: namespace }
@@ -617,7 +617,7 @@ spec:
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: URL, path: spec.url, format: mono }
     - { header: Ref, template: "{{spec.ref.branch ?? spec.ref.tag ?? spec.ref.semver ?? spec.ref.commit}}", format: mono }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Size, path: status.artifact.size, format: bytes }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
@@ -680,7 +680,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: URL, path: spec.url, format: mono }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Size, path: status.artifact.size, format: bytes }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
@@ -806,7 +806,7 @@ spec:
     - { header: Bucket, template: "{{spec.provider ?? 'generic'}}://{{spec.bucketName}}", format: mono }
     - { header: Endpoint, path: spec.endpoint, format: mono }
     - { header: Prefix, path: spec.prefix, format: mono }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Size, path: status.artifact.size, format: bytes }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
@@ -932,7 +932,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Message, path: "status.conditions[type=Ready].message" }
     - { header: Producer, template: "{{spec.sourceRef.kind}}/{{spec.sourceRef.name}}", format: link, ref: spec.sourceRef }
-    - { header: Revision, path: status.artifact.revision, format: mono }
+    - { header: Revision, path: status.artifact.revision, format: revision }
     - { header: Digest, path: status.artifact.digest, format: mono }
 ---
 apiVersion: portal.kubernetic.com/v1alpha1
@@ -1021,7 +1021,7 @@ spec:
     - { header: Pushes to, template: "{{spec.git.push.branch ?? spec.git.checkout.ref.branch}}", format: mono }
     - { header: Last run, path: status.lastAutomationRunTime, format: age }
     - { header: Last push, path: status.lastPushTime, format: age }
-    - { header: Last commit, path: status.lastPushCommit, format: mono }
+    - { header: Last commit, path: status.lastPushCommit, format: revision }
     - { header: Interval, path: spec.interval, format: mono }
   actions:
     - name: reconcile

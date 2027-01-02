@@ -217,7 +217,7 @@ spec:
     - { header: Pods ready, path: status.scale.statusReplicas, hideWhenEmpty: true }
     - { header: Autoscaled up to, path: spec.autoscaler.maxReplicas, hideWhenEmpty: true }
     - { header: Version, path: status.version, format: mono, hideWhenEmpty: true }
-    - { header: Image, path: status.image, format: mono, hideWhenEmpty: true }
+    - { header: Image, path: status.image, format: image, hideWhenEmpty: true }
     - { header: Operator, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
   overview:
     # Its own pods, or a sidecar's: the applications' it was put in. Only one of the two ever has any.

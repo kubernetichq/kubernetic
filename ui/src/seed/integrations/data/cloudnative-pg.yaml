@@ -267,7 +267,7 @@ spec:
     - { header: Status, path: $status, format: status }
     - { header: Instances, template: "{{status.readyInstances ?? 0}} ready / {{spec.instances}} desired" }
     - { header: Primary, path: status.currentPrimary, format: mono }
-    - { header: Image, path: spec.imageName, format: mono }
+    - { header: Image, path: spec.imageName, format: image }
     - { header: Storage, template: "{{spec.storage.size}} data · {{spec.walStorage.size ?? 'no separate'}} WAL" }
     - { header: Read-write service, template: "{{metadata.name}}-rw.{{metadata.namespace}}.svc:5432", format: mono }
     - { header: App credentials, template: "Secret {{metadata.name}}-app ({{spec.bootstrap.initdb.owner ?? 'app'}} on {{spec.bootstrap.initdb.database ?? 'app'}})" }

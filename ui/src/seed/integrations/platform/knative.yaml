@@ -177,7 +177,7 @@ spec:
     - { header: In the cluster, description: "Its address for what runs beside it.", path: status.address.url, format: mono }
     - { header: Latest ready, description: "The newest revision that came up: what traffic to the latest goes to.", path: status.latestReadyRevisionName, format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
     - { header: Latest created, path: status.latestCreatedRevisionName, format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/revisions/{{metadata.namespace}}/{{$value}}" }
-    - { header: Image, path: "spec.template.spec.containers[*].image", format: mono }
+    - { header: Image, path: "spec.template.spec.containers[*].image", format: image }
     - { header: Pods, description: "The fewest and the most each revision scales to. With no fewest it scales to zero, unless the cluster's settings say otherwise.", template: "{{spec.template.metadata.annotations[\"autoscaling.knative.dev/min-scale\"] ?? 0}} to {{spec.template.metadata.annotations[\"autoscaling.knative.dev/max-scale\"] ?? 'any number'}}" }
     - { header: Requests at once, description: "How many a pod is given at a time, at most.", path: spec.template.spec.containerConcurrency, cases: [{ when: [{ path: spec.template.spec.containerConcurrency, op: notin, value: ["", "0"] }], value: "{{spec.template.spec.containerConcurrency}}" }, { value: No limit }] }
     - { header: Message, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
@@ -319,7 +319,7 @@ spec:
     - { header: Service, path: 'metadata.labels["serving.knative.dev/service"]', format: link, link: "/r/{{$cluster}}/serving.knative.dev/v1/services/{{metadata.namespace}}/{{$value}}", hideWhenEmpty: true }
     - { header: Replicas, description: "What it runs of what its autoscaler asks for.", template: "{{status.actualReplicas ?? 0}} of {{status.desiredReplicas ?? 0}}" }
     - { header: Routing, path: 'metadata.labels["serving.knative.dev/routingState"]', format: status, intents: { active: good, reserve: neutral, pending: info } }
-    - { header: Image, path: "spec.containers[*].image", format: mono }
+    - { header: Image, path: "spec.containers[*].image", format: image }
     - { header: Scales, template: "{{metadata.annotations[\"autoscaling.knative.dev/min-scale\"] ?? 0}} to {{metadata.annotations[\"autoscaling.knative.dev/max-scale\"] ?? 'any number'}}" }
     - { header: Not running, description: "Why it runs nothing.", path: "status.conditions[type=Active].message", hideWhenEmpty: true }
     - { header: Message, path: "status.conditions[type=Ready].message", hideWhenEmpty: true }
