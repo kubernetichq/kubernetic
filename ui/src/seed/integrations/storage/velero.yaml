@@ -359,7 +359,7 @@ spec:
     - { header: Status, description: "Whether it takes backups: Enabled, Paused, or FailedValidation when Velero can't read it.", path: $status, format: status }
     - { header: Schedule, path: spec.schedule, format: cron }
     - { header: Next, description: "When it next takes one. In UTC, which Velero runs in unless told otherwise.", path: spec.schedule, format: nextRun }
-    - { header: Paused, path: spec.paused, priority: 1 }
+    - { header: Paused, description: "A paused schedule starts no new backups.", template: "{{spec.paused ?? false}}", format: boolean, priority: 1 }
     - { header: Includes, description: "The namespaces it backs up: * is every one.", template: "{{spec.template.includedNamespaces ?? '*'}}" }
     - { header: Location, description: "The storage location that keeps its backups; none is the default one.", path: spec.template.storageLocation, format: link, link: "/r/{{$cluster}}/velero.io/v1/backupstoragelocations/{{metadata.namespace}}/{{$value}}", priority: 1 }
     - { header: Kept for, description: "How long each backup is kept.", template: "{{spec.template.ttl ?? '720h'}}" }
