@@ -1,5 +1,5 @@
 import { ChevronDown, Ellipsis, Pencil, RotateCcw, Trash2 } from "lucide-react"
-import { Fragment, useRef, useState, type ReactNode, type RefObject } from "react"
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from "react"
 import { useNavigate } from "react-router"
 import { toast } from "sonner"
 import { stringify } from "yaml"
@@ -163,6 +163,7 @@ export function ResourceActions({
   allowDelete = true,
   allowEdit = true,
   variant = "menu",
+  request,
   more,
   keysWithin,
   onDeleted,
@@ -180,7 +181,9 @@ export function ResourceActions({
   only?: string[]
   allowDelete?: boolean
   allowEdit?: boolean
-  variant?: "menu" | "buttons"
+  /** `toggle`: no control of its own, it asks to run the first of `actions` the object is offered each time `request` counts up (`ToggleCell`). */
+  variant?: "menu" | "buttons" | "toggle"
+  request?: number
   /** With `buttons`: menu items the page adds to the actions (links, a terminal, …), listed first. */
   more?: MoreAction[]
   /** With `buttons`: where the focus may be, even in a dialog (the details panel), for the keys to work. */
@@ -199,7 +202,7 @@ export function ResourceActions({
   // A table has a menu in every row: its dialogs mount once one is first opened, and stay for their closing animation.
   const [dialogsUsed, setDialogsUsed] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
-  const whole = useResource(partial && (menuOpen || dialogsUsed) ? refOf(target, given) : null)
+  const whole = useResource(partial && (menuOpen || dialogsUsed || variant === "toggle") ? refOf(target, given) : null)
   const obj = partial ? (whole.data ?? given) : given
   // What reads or writes more than the row has waits for the object whole.
   const loading = !!partial && !whole.data
@@ -281,6 +284,17 @@ export function ResourceActions({
     }
     setPending({ kind: "action", action, now: new Date().toISOString() })
   }
+
+  const answered = useRef(0)
+  const failed = whole.error
+  useEffect(() => {
+    if (variant !== "toggle" || !request || answered.current === request || (loading && !failed)) return
+    answered.current = request
+    const action = loading ? undefined : visible.find((a) => canRun(a))
+    if (action) start(action)
+    else toast.error(`${obj.metadata.name} can't be changed`, { description: failed ? describeError(failed) : "None of its actions changes this now, or your access policies don't allow it." })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [variant, request, loading, failed])
 
   const doDelete = () =>
     del.mutate({ ...ref, reset: isCustomized(obj) }, {
@@ -437,6 +451,8 @@ export function ResourceActions({
       />
     </>
   )
+
+  if (variant === "toggle") return dialogs || null
 
   if (variant === "buttons") {
     // One main action, Edit unless the object waits for one of its own (`primary`), and the rest behind its chevron, in groups: what the page adds

@@ -428,6 +428,7 @@ spec:
           annotations:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
     - name: suspend
+      toggles: Suspended
       key: "z"
       label: Suspend
       icon: pause
@@ -435,6 +436,7 @@ spec:
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      toggles: Suspended
       key: "z"
       label: Resume
       icon: play
@@ -562,6 +564,7 @@ spec:
             reconcile.fluxcd.io/requestedAt: "{{now}}"
             reconcile.fluxcd.io/resetAt: "{{now}}"
     - name: suspend
+      toggles: Suspended
       key: "z"
       label: Suspend
       icon: pause
@@ -569,6 +572,7 @@ spec:
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      toggles: Suspended
       key: "z"
       label: Resume
       icon: play
@@ -1095,6 +1099,7 @@ spec:
         - { header: Labels, path: matchLabels, format: labels }
   actions:
     - name: suspend
+      toggles: Suspended
       key: "z"
       label: Suspend
       icon: pause
@@ -1102,6 +1107,7 @@ spec:
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      toggles: Suspended
       key: "z"
       label: Resume
       icon: play
@@ -1162,6 +1168,7 @@ spec:
         where: [{ path: spec.providerRef.name, op: eq, value: "{{object.metadata.name}}" }]
   actions:
     - name: suspend
+      toggles: Suspended
       key: "z"
       label: Suspend
       icon: pause
@@ -1169,6 +1176,7 @@ spec:
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      toggles: Suspended
       key: "z"
       label: Resume
       icon: play

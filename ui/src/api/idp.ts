@@ -1061,6 +1061,13 @@ export interface ActionSpec {
   key?: string
   destructive?: boolean
   /**
+   * The header of the yes or no column (`format: boolean`) it turns over
+   * (Suspend and Resume: `Suspended`), which is then a checkbox to click: that
+   * asks to run whichever of them the object is offered. It is one only to
+   * read for who may not patch the object.
+   */
+  toggles?: string
+  /**
    * While it is offered, the object's page has it as its main button, in
    * Edit's place, which moves into the menu: for an object that waits for
    * someone to do just that (an InstallPlan to approve). Of several, the first.

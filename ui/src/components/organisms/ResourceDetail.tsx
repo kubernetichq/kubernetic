@@ -5,7 +5,7 @@ import { toast } from "sonner"
 import { metadataOnly } from "@/api/client"
 import { useAccess, useCan, useDiscovery, useResource, useUpdateResource } from "@/api/hooks"
 import { useFleetDiscovery, useView } from "@/api/idpHooks"
-import { IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type RelatedObject, type View, type Widget } from "@/api/idp"
+import { type Column, IDP_GROUP, onTheHub, type Cluster, type DetailTab, type Page, type Form, type RelatedObject, type View, type Widget } from "@/api/idp"
 import { wholeRef, type ClusterObject, type ObjectRef, type ResourceType } from "@/api/types"
 import { Age } from "@/components/atoms/Age"
 import { BuiltInBadge } from "@/components/atoms/BuiltInBadge"
@@ -27,6 +27,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card"
 import { useObjectDraft } from "@/hooks/use-object-draft"
 import { useCarriedOpen } from "@/lib/carriedOpen"
+import { can } from "@/lib/access"
 import { displayStatus, isBuiltIn, parseApiVersion } from "@/lib/k8s"
 import { isSecret } from "@/lib/path"
 import { paths } from "@/lib/routing"
@@ -35,6 +36,7 @@ import { CellValue, columnText } from "./CellValue"
 import { ClusterResources } from "./ClusterResources"
 import { EventsPanel } from "./EventsPanel"
 import { ObjectStatus } from "./ObjectStatus"
+import { ToggleCell } from "./ToggleCell"
 import { LogsPanel, PodSetLogsPanel } from "./LogsPanel"
 import { MonitoringMenuItem, MonitoringSetupDialog } from "./MonitoringSetupDialog"
 import { PodUsage } from "./PodUsage"
@@ -246,6 +248,14 @@ function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: Vie
   const alone = useMemo(() => [related], [related])
   const obj = useNewest(alone, { cluster: own.$cluster, namespace: own.metadata.namespace }, readsNewest(summary) ? view?.spec.newest : undefined)![0]
   const context = useMemo(() => ({ object: obj }), [obj])
+  const access = useAccess()
+  const target = { ...objRef, namespaced: !!own.metadata.namespace }
+  const mayPatch = can(access, "patch", target)
+  // A yes or no its actions turn over is changed here too, as in a table.
+  const valueOf = (c: Column) => {
+    const toggles = c.format === "boolean" && mayPatch ? (view?.spec.actions ?? []).filter((a) => a.toggles === c.header) : []
+    return toggles.length ? <ToggleCell header={c.header} value={columnText(c, obj)} obj={own} target={target} actions={toggles} /> : <CellValue column={c} obj={obj} type={objRef} />
+  }
   return (
     <div className="flex flex-col gap-6">
       <section className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3">
@@ -254,7 +264,7 @@ function OverviewTab({ obj: own, view, objRef }: { obj: ClusterObject; view: Vie
           dense
           truncate
           items={[
-            ...summary.filter((c) => !c.hideWhenEmpty || columnText(c, obj)).map((c) => ({ label: c.header, value: <CellValue column={c} obj={obj} type={objRef} /> })),
+            ...summary.filter((c) => !c.hideWhenEmpty || columnText(c, obj)).map((c) => ({ label: c.header, value: valueOf(c) })),
             ...(summary.length || !displayStatus(obj) ? [] : [{ label: "Status", value: <ObjectStatus value={displayStatus(obj)!} obj={obj} objRef={objRef} /> }]),
             {
               label: "Cluster",

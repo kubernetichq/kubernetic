@@ -573,6 +573,7 @@ spec:
     - { header: Next run, path: status.nextScheduleTime, format: mono }
   actions:
     - name: suspend
+      toggles: Suspended
       key: "z"
       label: Suspend
       icon: pause
@@ -580,6 +581,7 @@ spec:
       when: [{ path: spec.suspend, op: neq, value: "true" }]
       patch: { spec: { suspend: true } }
     - name: resume
+      toggles: Suspended
       key: "z"
       label: Resume
       icon: play

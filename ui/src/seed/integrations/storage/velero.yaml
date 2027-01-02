@@ -504,6 +504,7 @@ spec:
         spec:
           scheduleName: "{{metadata.name}}"
     - name: pause
+      toggles: Paused
       key: "z"
       label: Pause
       icon: pause
@@ -511,6 +512,7 @@ spec:
       when: [{ path: spec.paused, op: neq, value: "true" }]
       patch: { spec: { paused: true } }
     - name: resume
+      toggles: Paused
       key: "z"
       label: Resume
       icon: play
