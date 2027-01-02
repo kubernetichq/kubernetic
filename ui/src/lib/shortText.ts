@@ -29,19 +29,27 @@ export function shortRevision(revision: string): string {
 /** The labels a controller puts its template's hash in, and on the end of the names it makes of it. */
 const HASH_LABELS = ["pod-template-hash", "rollouts-pod-template-hash"]
 
+const ARGO = "workflows.argoproj.io"
+
 /**
  * An object's name in two, what it was given and what was generated after it:
  * `payments-api` and `-7gvx8jt9rp-dbjf5`. The object itself says which is
- * which (`generateName`, its template's hash, a CronJob's run), so a name
+ * which (`generateName`, its template's hash, a CronJob's run,
+ * an Argo Workflow's step), so a name
  * someone wrote is never cut, whatever it ends with.
  */
 export function splitName({ kind, metadata }: K8sObject): [given: string, generated: string] {
-  const { name, generateName, labels, ownerReferences } = metadata
+  const { name, generateName, labels, annotations, ownerReferences } = metadata
   let end = name.length
   if (generateName && name.startsWith(generateName)) end = generateName.replace(/-+$/, "").length
   // A CronJob names its Jobs after itself and when each was due, in minutes.
   const cron = kind === "Job" && ownerReferences?.find((r) => r.kind === "CronJob" && name.startsWith(`${r.name}-`) && /^\d+$/.test(name.slice(r.name.length + 1)))
   if (cron) end = cron.name.length
+  // Argo names a step's pod itself, ending in the step's number: its ID, after the workflow's name.
+  const workflow = labels?.[`${ARGO}/workflow`]
+  const step = annotations?.[`${ARGO}/node-id`]
+  const number = workflow && step?.startsWith(`${workflow}-`) ? step.slice(workflow.length) : undefined
+  if (number && name.endsWith(number)) end = name.length - number.length
   for (const key of HASH_LABELS) {
     const hash = labels?.[key]
     if (hash && name.slice(0, end).endsWith(`-${hash}`)) end -= hash.length + 1
